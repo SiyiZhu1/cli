@@ -1,105 +1,105 @@
-# slides +replace-slide（块级替换 / 插入）
+# slides +replace-slide (block-level replacement/insert)
 
-> **前置条件：** 先阅读 [`../lark-shared/SKILL.md`](../../lark-shared/SKILL.md) 了解认证、全局参数和安全规则。
+> **Prerequisite:** Read [`../lark-shared/SKILL.md`](../../lark-shared/SKILL.md) first to understand authentication, global parameters and security rules.
 
-对指定 slide 做块级替换或插入。编辑已有 PPT 的主路径——`slide_id` 不变、页序不动、只影响被指定的块。
+Perform block-level replacement or insertion on the specified slide. Edit the main path of an existing PPT - `slide_id` remains unchanged, the page order does not change, and only affects the specified block.
 
-相比直接调 `xml_presentation.slide.replace`，这个 shortcut 的四个额外价值：
+Compared to calling `xml_presentation.slide.replace` directly, this shortcut has four additional values:
 
-1. `--presentation` 接受 `xml_presentation_id` / `/slides/` URL / `/wiki/` URL（wiki 自动解析）；
-2. `block_replace` 的 `replacement` 根元素 `id="<block_id>"` 由 CLI 自动注入——底层 API 的硬约束（不注入返回 3350001）；直接调原生 API 需自己加，用 Shortcut 则自动注入；
-3. `<shape>` 元素缺少 `<content/>` 子元素时由 CLI 自动注入——SML 2.0 schema 要求每个 `<shape>` 必须有 `<content/>` 子元素，缺失同样触发 3350001；自闭合的 `<shape .../>` 也会被自动展开为 `<shape ...><content/></shape>`；
-4. 3350001 错误时提供上下文感知的 hint，帮助 AI agent 和用户快速定位原因。
+1. `--presentation` accepts `xml_presentation_id` / `/slides/` URL / `/wiki/` URL (wiki automatically parses);
+2. The `replacement` root element `id="<block_id>"` of `block_replace` is automatically injected by the CLI - a hard constraint of the underlying API (returns 3350001 if not injected); you need to add it yourself if you directly call the native API, but it is automatically injected when using Shortcut;
+3. The `<shape>` element is automatically injected by the CLI when it lacks the `<content/>` child element - SML 2.0 schema requires that each `<shape>` must have a `<content/>` child element, and the lack of it will also trigger 3350001; the self-closing `<shape .../>` will also be automatically expanded into `<shape ...><content/></shape>`;
+4. Provide context-aware hints when the 3350001 error occurs to help the AI ​​agent and users quickly locate the cause.
 
-## 命令
+## Order
 
 ```bash
-# block_insert：在页末追加一个新元素
+# block_insert: Append a new element at the end of the page
 lark-cli slides +replace-slide --as user \
   --presentation slidesXXXXXXXXXXXXXXXXXXXXXX \
   --slide-id pfG \
   --parts '[{"action":"block_insert","insertion":"<shape type=\"rect\" topLeftX=\"500\" topLeftY=\"100\" width=\"200\" height=\"100\"/>"}]'
 
-# block_replace：已知某块 id，整块替换（replacement 根 id 自动注入为 bUn）
+# block_replace: If a certain block id is known, replace the entire block (the replacement root id is automatically injected as bUn)
 lark-cli slides +replace-slide --as user \
   --presentation slidesXXXXXXXXXXXXXXXXXXXXXX \
   --slide-id pfG \
-  --parts '[{"action":"block_replace","block_id":"bUn","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新标题</p></content></shape>"}]'
+--parts '[{"action":"block_replace","block_id":"bUn","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New title</p></content></shape>"}]'
 
-# 大 --parts 走文件或 stdin（auto-gen 命令不支持 @file，但 shortcut 支持）
+# Large --parts takes files or stdin (auto-gen command does not support @file, but shortcut does)
 lark-cli slides +replace-slide --as user \
   --presentation $PID --slide-id $SID --parts @parts.json
 cat parts.json | lark-cli slides +replace-slide --as user \
   --presentation $PID --slide-id $SID --parts -
 
-# wiki URL 直接传（CLI 自动 get_node → 拿真实 xml_presentation_id）
+# Pass the wiki URL directly (CLI automatically get_node → get the real xml_presentation_id)
 lark-cli slides +replace-slide --as user \
   --presentation "https://xxx.feishu.cn/wiki/wikcnXXXXXX" --slide-id pfG \
   --parts '[{"action":"block_insert","insertion":"<shape type=\"rect\" width=\"100\" height=\"100\"/>"}]'
 
-# 预览（不实际调用）
+# Preview (without actual call)
 lark-cli slides +replace-slide --as user \
   --presentation $PID --slide-id $SID --parts "$PARTS" --dry-run
 ```
 
-## 参数
+## Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameters | Required | Description |
 |------|------|------|
-| `--presentation` | 是 | `xml_presentation_id`、`/slides/<token>` URL，或 `/wiki/<token>` URL |
-| `--slide-id` | 是 | 页面 ID（`xml_presentation.slide.get` / `xml_presentations.get` 都能拿到） |
-| `--parts` | 是 | JSON 数组（`[{...}, ...]`），单次最多 200 条。支持 `@<file>` 和 `-`（stdin）读取 |
-| `--revision-id` | 否 | 基础版本号；默认 `-1` 表示基于最新版执行；传具体版本号时，服务端以该版本为 base 执行；**传不存在的版本号（超过当前 revision）返回 3350002** |
-| `--tid` | 否 | 并发事务 ID；多人协作长事务才用，单次单人调用留空 |
+| `--presentation` | Yes | `xml_presentation_id`, `/slides/<token>` URL, or `/wiki/<token>` URL |
+| `--slide-id` | Yes | Page ID (available through `xml_presentation.slide.get` / `xml_presentations.get`) |
+| `--parts` | Yes | JSON array (`[{...}, ...]`), up to 200 items at a time. Supports `@<file>` and `-` (stdin) reading |
+| `--revision-id` | No | Base version number; the default `-1` means execution based on the latest version; when passing a specific version number, the server will execute based on this version; ** Passing a non-existent version number (exceeding the current revision) returns 3350002** |
+| `--tid` | No | Concurrent transaction ID; only used for multi-person collaboration long transactions, leave blank for a single single call |
 
-## parts 元素结构
+## parts element structure
 
-> **限制**：最多 200 条；`block_replace` 和 `block_insert` 可以在同一批次混用。**其他 action（含 `str_replace`）CLI 会直接报错拒绝**。
+> **Limitations**: Maximum 200 entries; `block_replace` and `block_insert` can be mixed in the same batch. **Other actions (including `str_replace`) CLI will directly report an error and reject**.
 
-每条 part 按 `action` 取不同字段：
+Each part takes different fields according to `action`:
 
 ### action = `block_replace`
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |------|------|------|
-| `action` | 是 | `"block_replace"` |
-| `block_id` | 是 | 目标块的 3 位 short element ID（从 `slide.get` 返回 XML 里读） |
-| `replacement` | 是 | 新 XML 片段；**根元素 `id` 会被 CLI 自动注入为 `block_id`**，用户不用自己加（如果已经加了且不一致会被覆盖为正确值） |
+| `action` | Yes | `"block_replace"` |
+| `block_id` | Yes | The 3-digit short element ID of the target block (read from the XML returned by `slide.get`) |
+| `replacement` | Yes | New XML fragment; **The root element `id` will be automatically injected as `block_id`** by the CLI, and the user does not need to add it himself (if it has been added and it is inconsistent, it will be overwritten to the correct value) |
 
 ### action = `block_insert`
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |------|------|------|
-| `action` | 是 | `"block_insert"` |
-| `insertion` | 是 | 要插入的 XML 片段 |
-| `insert_before_block_id` | 否 | 插到这个块之前；省略（不提供此字段）则追加到页末 |
+| `action` | Yes | `"block_insert"` |
+| `insertion` | is | the XML fragment to insert |
+| `insert_before_block_id` | No | Insert before this block; if omitted (this field is not provided), append to the end of the page |
 
-## 合法根元素速查
+## Quick check on legal root elements
 
-`block_replace.replacement` 和 `block_insert.insertion` 必须以 SML 2.0 定义的合法元素为根。完整权威定义看 [`slides_xml_schema_definition.xml`](slides_xml_schema_definition.xml)；这里只列能作为**根**的类型 + 每种类型的最小可工作片段。
+`block_replace.replacement` and `block_insert.insertion` must be rooted in a legal element defined by SML 2.0. For the complete authoritative definition, see [`slides_xml_schema_definition.xml`](slides_xml_schema_definition.xml); only types that can be used as **root** + the minimum workable fragment of each type are listed here.
 
-| 元素 | 用途 | 关键点 |
+| Elements | Purpose | Key Points |
 |---|---|---|
-| `<shape>` | 矩形/椭圆/三角/文本框等所有形状 | `type` 必填；`<content/>` 缺失时 CLI 会自动注入 |
-| `<line>` | 直线 | 需 `startX/startY/endX/endY` |
-| `<polyline>` | 折线 | `points` 读回时被服务端规整丢弃（几何已入库） |
-| `<img>` | 图片 | `src` 必须是 [`+media-upload`](lark-slides-media-upload.md) 返回的 `file_token`，不能是 URL |
-| `<icon>` | 图标 | `iconType` 取自 iconpark 资源；语义图标先用 `scripts/iconpark_tool.py search` 检索 |
-| `<table>` | 表格 | 整表替换会**重建内部 td id**，旧 td block_id 立即失效 |
-| `<td>` | 单元格局部替换 | 只能 `block_replace`，不能 `block_insert`；`block_id` 必须是最新 `slide.get` 拿到的 td id |
-| `<chart>` | 图表（line/bar/column/pie/area/radar/combo） | 必须嵌 `<chartPlotArea>` + `<chartData>` + `<dim1>/<dim2>/<chartField>` |
-| `<whiteboard>` | 画板（SVG 或 Mermaid） | 内嵌 `<svg>` 或 `<mermaid>`；`slide.get` 返回结构不含内部数据，但可直接写完整新 XML 做 `block_replace` 覆盖；详见 [`lark-slides-whiteboard.md`](lark-slides-whiteboard.md) |
+| `<shape>` | All shapes such as rectangle/ellipse/triangle/text box | `type` is required; CLI will automatically inject it when `<content/>` is missing |
+| `<line>` | Line | Requires `startX/startY/endX/endY` |
+| `<polyline>` | Polyline | `points` is discarded by the server when read back (the geometry has been stored in the database) |
+| `<img>` | Image | `src` must be the `file_token` returned by [`+media-upload`](lark-slides-media-upload.md), not a URL |
+| `<icon>` | Icon | `iconType` is taken from the iconpark resource; the semantic icon is first retrieved with `scripts/iconpark_tool.py search` |
+| `<table>` | Table | Replacement of the entire table will **rebuild the internal td id**, and the old td block_id will become invalid immediately |
+| `<td>` | Cell partial replacement | Only `block_replace`, not `block_insert`; `block_id` must be the latest td id obtained by `slide.get` |
+| `<chart>` | Chart (line/bar/column/pie/area/radar/combo) | Must be embedded `<chartPlotArea>` + `<chartData>` + `<dim1>/<dim2>/<chartField>` |
+| `<whiteboard>` | Artboard (SVG or Mermaid) | Embed `<svg>` or `<mermaid>`; the structure returned by `slide.get` does not contain internal data, but the complete new XML can be directly written for `block_replace` coverage; see [`lark-slides-whiteboard.md`](lark-slides-whiteboard.md) |
 
-**不可作为根元素**：
+**Not available as root element**:
 
-- `<video>` / `<audio>` —— SML 2.0 没有这两个原生元素；`<undefined type="video|audio">` 是**导出时**的占位符（服务端遇到不支持的类型时用它代替），**不能写入**。尝试 insert/replace 都会返回 3350001。
+- `<video>` / `<audio>` - SML 2.0 does not have these two native elements; `<undefined type="video|audio">` is a placeholder during export (it is used instead when the server encounters an unsupported type) and cannot be written. Any attempt to insert/replace will return 3350001.
 
-### 最小 XML 片段（JSON 嵌入时记得把 `"` 转义成 `\"`）
+### Minimal XML fragment (remember to escape `"` to `\"` when embedding JSON)
 
-`<shape>`（文本框；`type` 还可选 `rect`/`ellipse`/`triangle`/`custom` 等）：
+`<shape>` (text box; `type` can also optionally be `rect`/`ellipse`/`triangle`/`custom`, etc.):
 ```xml
 <shape type="text" topLeftX="80" topLeftY="80" width="800" height="120">
-  <content textType="title"><p>标题</p></content>
+<content textType="title"><p>Title</p></content>
 </shape>
 ```
 
@@ -122,12 +122,12 @@ lark-cli slides +replace-slide --as user \
 </table>
 ```
 
-`<td>`（`block_replace` 单元格；`block_id` 必须是最新 `slide.get` 拿到的 td id）：
+`<td>` (`block_replace` cell; `block_id` must be the latest td id obtained by `slide.get`):
 ```xml
-<td><content><p>新内容</p></content></td>
+<td><content><p>New content</p></content></td>
 ```
 
-`<chart>`（`type` 改成 `bar`/`column`/`pie`/`area`/`radar`/`combo` 切换图型）：
+`<chart>` (`type` changed to `bar`/`column`/`pie`/`area`/`radar`/`combo` to switch graphics):
 ```xml
 <chart topLeftX="30" topLeftY="300" width="300" height="200">
   <chartPlotArea><chartPlot type="line"/></chartPlotArea>
@@ -138,7 +138,7 @@ lark-cli slides +replace-slide --as user \
 </chart>
 ```
 
-## 返回值
+## Return value
 
 ```json
 {
@@ -149,92 +149,92 @@ lark-cli slides +replace-slide --as user \
 }
 ```
 
-| 字段 | 说明 |
+| Field | Description |
 |------|------|
-| `xml_presentation_id` | 解析后的真实 token（wiki URL 解析后会变化） |
-| `slide_id` | 与入参一致 |
-| `parts_count` | 本次提交的 parts 条数 |
-| `revision_id` | 成功后的新版本号，下次做乐观锁时用 |
-| `failed_part_index` | 有部分失败时存在，指向第几条 part 失败 |
-| `failed_reason` | 失败原因文字描述 |
+| `xml_presentation_id` | The real token after parsing (the wiki URL will change after parsing) |
+| `slide_id` | Consistent with the input parameter |
+| `parts_count` | The number of parts submitted this time |
+| `revision_id` | The new version number after success, used when doing optimistic locking next time |
+| `failed_part_index` | Exists when some parts fail, pointing to which part failed |
+| `failed_reason` | Text description of the failure reason |
 
-整批作为原子事务：任一 part 失败则整批不生效，服务端通过 `failed_part_index` / `failed_reason` 告诉你是哪条；按此定位修正后重发。
+The entire batch is treated as an atomic transaction: if any part fails, the entire batch will not take effect. The server will tell you which one it is through `failed_part_index` / `failed_reason`; correct it according to this position and resend.
 
-## 使用流程
+## Usage process
 
-### 给已有页加图（典型场景）
+### Add pictures to existing pages (typical scenario)
 
 ```bash
 PID=xxx
 SID=yyy
 
-# 1) 上传图片
+# 1) Upload pictures
 TOKEN=$(lark-cli slides +media-upload --as user \
   --file ./pic.png --presentation "$PID" | jq -r '.data.file_token')
 
-# 2) block_insert 到页末
+# 2) block_insert to the end of the page
 lark-cli slides +replace-slide --as user \
   --presentation "$PID" --slide-id "$SID" \
   --parts "$(jq -n --arg token "$TOKEN" \
     '[{action:"block_insert",insertion:("<img src=\""+$token+"\" topLeftX=\"500\" topLeftY=\"100\" width=\"200\" height=\"150\"/>")}]')"
 ```
 
-### 改标题（block_replace）
+### Change title (block_replace)
 
 ```bash
-# 先拿原页 XML，从里面找到标题块的 3 位 short id（如 bUn）
+# First take the original page XML and find the 3-digit short id of the title block (such as bUn)
 lark-cli slides xml_presentation.slide get --as user \
   --params "{\"xml_presentation_id\":\"$PID\",\"slide_id\":\"$SID\"}"
 
-# block_replace 换掉整个标题块（id 自动注入）
+# block_replace replaces the entire title block (id is automatically injected)
 lark-cli slides +replace-slide --as user \
   --presentation "$PID" --slide-id "$SID" \
-  --parts '[{"action":"block_replace","block_id":"bUn","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新标题</p></content></shape>"}]'
+--parts '[{"action":"block_replace","block_id":"bUn","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New title</p></content></shape>"}]'
 ```
 
-### 批量：一次换标题 + 追加装饰图
+### Batch: change title + add decorative image at one time
 
-`block_replace` 和 `block_insert` 可以在同一个 `--parts` 里混用，整批原子执行。
+`block_replace` and `block_insert` can be mixed in the same `--parts`, and the entire batch will be executed atomically.
 
 ```bash
 lark-cli slides +replace-slide --as user \
   --presentation "$PID" --slide-id "$SID" \
   --parts '[
-    {"action":"block_replace","block_id":"bab","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新标题</p></content></shape>"},
+{"action":"block_replace","block_id":"bab","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New title</p></content></shape>"},
     {"action":"block_insert","insertion":"<img src=\"<file_token>\" topLeftX=\"700\" topLeftY=\"400\" width=\"180\" height=\"100\"/>"}
   ]'
 ```
 
-### 乐观锁
+### Optimistic locking
 
 ```bash
-# 读时记录 revision_id
+# Record revision_id when reading
 REV=$(lark-cli slides xml_presentation.slide get --as user \
   --params "{\"xml_presentation_id\":\"$PID\",\"slide_id\":\"$SID\"}" \
   | jq '.data.revision_id')
 
-# 写时传 --revision-id；传不存在的版本号（超过当前 revision）返回 3350002
+# Pass --revision-id when writing; passing a non-existent version number (exceeding the current revision) returns 3350002
 lark-cli slides +replace-slide --as user \
   --presentation "$PID" --slide-id "$SID" --revision-id "$REV" \
   --parts "$PARTS"
 ```
 
-## 常见错误
+## Common mistakes
 
-| 现象 | 原因 | 对策 |
+| Phenomenon | Cause | Countermeasures |
 |------|------|------|
-| 3350001 + hint "block_id not found" | `parts[i].block_id` 在当前页不存在 | 重新 `slide.get` 拿最新 XML，按里面的 short ID 再填 |
-| 3350002 not found | `--revision-id` 传了不存在的版本号（超过当前 revision） | 用 `-1` 或用 `slide.get` 拿到的有效 `revision_id` |
-| `--parts[i] action "str_replace" is not supported` | CLI 不暴露 `str_replace` | 把替换需求改写成 `block_replace` / `block_insert` |
-| `--parts contains N items, exceeds maximum of 200` | 一次提交 parts 太多 | 拆多次调用 |
-| `--parts[i] (block_replace) requires non-empty block_id` / `replacement` | 字段缺失 | 按 parts 元素结构补齐 |
-| `<img>` 不显示 / 显示破图 | `src` 写了外链 URL | 换成通过 [`+media-upload`](lark-slides-media-upload.md) 拿到的 `file_token` |
-| 3350001 | `replacement` 不是合法单根 XML 片段，或 `block_id` 不存在 | CLI 已自动注入 `id` 和 `<content/>`；如果仍报错，重新 `slide.get` 拿最新 XML 确认 `block_id` 存在；检查 XML 结构是否合法；坐标是否超出 960×540 |
-| 403 | 权限不足 | 需要 `slides:presentation:update` 或 `slides:presentation:write_only`；wiki URL 还需要 `wiki:node:read` |
+| 3350001 + hint "block_id not found" | `parts[i].block_id` does not exist in the current page | Re-try `slide.get` to get the latest XML, press the short ID inside and fill it in again |
+| 3350002 not found | `--revision-id` passed a version number that does not exist (exceeds the current revision) | Use `-1` or use `slide.get` to get a valid `revision_id` |
+| `--parts[i] action "str_replace" is not supported` | CLI does not expose `str_replace` | Rewrite replacement requirements into `block_replace` / `block_insert` |
+| `--parts contains N items, exceeds maximum of 200` | Submit too many parts at one time | Split multiple calls |
+| `--parts[i] (block_replace) requires non-empty block_id` / `replacement` | Field is missing | Complete by parts element structure |
+| `<img>` does not display / displays broken images | `src` writes the external link URL | Replace with `file_token` obtained through [`+media-upload`](lark-slides-media-upload.md) |
+| 3350001 | `replacement` is not a legal single root XML fragment, or `block_id` does not exist | CLI has automatically injected `id` and `<content/>`; if an error is still reported, try `slide.get` again to get the latest XML to confirm that `block_id` exists; check whether the XML structure is legal; whether the coordinates exceed 960×540 |
+| 403 | Insufficient permissions | Requires `slides:presentation:update` or `slides:presentation:write_only`; wiki URL also requires `wiki:node:read` |
 
-## 相关命令
+## Related commands
 
-- [xml_presentation.slide get](lark-slides-xml-presentation-slide-get.md) — 读原页拿 `block_id` / `revision_id`
-- [xml_presentation.slide replace](lark-slides-xml-presentation-slide-replace.md) — 底层 replace API 参考
-- [+media-upload](lark-slides-media-upload.md) — 上传图片拿 `file_token`
-- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — 读-改-写闭环 + 决策树
+- [xml_presentation.slide get](lark-slides-xml-presentation-slide-get.md) — Read the original page to get `block_id` / `revision_id`
+- [xml_presentation.slide replace](lark-slides-xml-presentation-slide-replace.md) — Low-level replace API reference
+- [+media-upload](lark-slides-media-upload.md) — Upload pictures to get `file_token`
+- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — Read-modify-write closed loop + decision tree

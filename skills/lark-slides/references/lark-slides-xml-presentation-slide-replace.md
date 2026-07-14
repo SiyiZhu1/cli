@@ -1,25 +1,25 @@
 # lark-slides xml_presentation.slide replace
 
-## 用途
+## Purpose
 
-对单页做**块级局部替换**：不覆盖整页，按 patch 列表做 `block_replace`（整块替换）或 `block_insert`（整块插入）。适合"只想加 / 换一个元素、不动其他元素"的场景。
+Perform **block-level partial replacement** on a single page: do not cover the entire page, perform `block_replace` (whole block replacement) or `block_insert` (whole block insertion) according to the patch list. Suitable for scenarios where "you only want to add/replace one element and leave other elements unchanged".
 
-> **推荐**：优先使用 [`+replace-slide`](lark-slides-replace-slide.md) Shortcut——它会自动注入 `id` 和 `<content/>`，直接调本 API 需自己处理这两个约束（见注意事项 5、6）。
+> **Recommendation**: Prioritize using [`+replace-slide`](lark-slides-replace-slide.md) Shortcut - it will automatically inject `id` and `<content/>`. Directly calling this API needs to handle these two constraints yourself (see Notes 5 and 6).
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides xml_presentation.slide replace --as user --params '<json_params>' --data '<json_data>'
 ```
 
-## 参数说明
+## Parameter description
 
-| 参数 | 类型 | 必需 | 说明 |
+| Parameters | Type | Required | Description |
 |------|------|------|------|
-| `--params` | JSON string | 是 | 路径参数与查询参数 |
-| `--data` | JSON string | 是 | patch 列表 |
+| `--params` | JSON string | Yes | Path parameters and query parameters |
+| `--data` | JSON string | yes | patch list |
 
-### params JSON 结构
+### params JSON structure
 
 ```json
 {
@@ -30,14 +30,14 @@ lark-cli slides xml_presentation.slide replace --as user --params '<json_params>
 }
 ```
 
-| 字段 | 类型 | 必需 | 说明 |
+| Field | Type | Required | Description |
 |------|------|------|------|
-| `xml_presentation_id` | string | 是 | 演示文稿唯一标识 |
-| `slide_id` | string | 是 | 页面唯一标识 |
-| `revision_id` | integer | 否 | 默认 `-1`（以最新版为基准）；传具体版本号做乐观锁 |
-| `tid` | string | 否 | 事务 ID，一般留空 |
+| `xml_presentation_id` | string | yes | unique identification of the presentation |
+| `slide_id` | string | Yes | The unique identifier of the page |
+| `revision_id` | integer | No | Default `-1` (based on the latest version); pass the specific version number for optimistic locking |
+| `tid` | string | No | Transaction ID, usually left blank |
 
-### data JSON 结构
+### data JSON structure
 
 ```json
 {
@@ -48,33 +48,33 @@ lark-cli slides xml_presentation.slide replace --as user --params '<json_params>
 }
 ```
 
-| 字段 | 类型 | 必需 | 说明 |
+| Field | Type | Required | Description |
 |------|------|------|------|
-| `parts` | array | 是 | patch 列表，长度 1~200，顺序执行 |
+| `parts` | array | Yes | patch list, length 1~200, executed sequentially |
 
-### parts[] 字段（按 action 不同）
+### parts[] field (different by action)
 
-本期 CLI 文档化两种 action：
+This issue’s CLI documents two actions:
 
-#### action = "block_replace" — 整块替换
+#### action = "block_replace" — Whole block replacement
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |------|------|------|
-| `action` | 是 | 固定 `block_replace` |
-| `block_id` | 是 | 目标块的 3 位 short element ID（从 `slide.get` 返回的 XML 里读到） |
-| `replacement` | 是 | 新 XML 片段，替换整个目标块 |
+| `action` | Yes | Fixed `block_replace` |
+| `block_id` | Yes | The 3-digit short element ID of the target block (read from the XML returned by `slide.get`) |
+| `replacement` | Yes | New XML fragment, replacing the entire target block |
 
-#### action = "block_insert" — 整块插入
+#### action = "block_insert" — insert the whole block
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |------|------|------|
-| `action` | 是 | 固定 `block_insert` |
-| `insertion` | 是 | 要插入的完整 XML 片段 |
-| `insert_before_block_id` | 否 | 插到这个块之前；省略则追加到页面末尾 |
+| `action` | Yes | Fixed `block_insert` |
+| `insertion` | Yes | The complete XML fragment to insert |
+| `insert_before_block_id` | No | Insert before this block; if omitted, append to the end of the page |
 
-## 使用示例
+## Usage example
 
-### block_replace：换一个 shape 的整体内容
+### block_replace: Replace the entire content of a shape
 
 ```bash
 lark-cli slides xml_presentation.slide replace --as user --params '{
@@ -85,16 +85,16 @@ lark-cli slides xml_presentation.slide replace --as user --params '{
     {
       "action": "block_replace",
       "block_id": "bab",
-      "replacement": "<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新标题</p></content></shape>"
+"replacement": "<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New title</p></content></shape>"
     }
   ]
 }'
 ```
 
-### block_insert：在已有页上加一张图
+### block_insert: Add a picture to an existing page
 
 ```bash
-# 先拿 file_token
+# Get file_token first
 TOKEN=$(lark-cli slides +media-upload --file ./pic.png --presentation "$PID" --as user | jq -r '.data.file_token')
 
 lark-cli slides xml_presentation.slide replace --as user --params "{
@@ -110,7 +110,7 @@ lark-cli slides xml_presentation.slide replace --as user --params "{
 }')"
 ```
 
-### 多条 parts 原子执行
+### Atomic execution of multiple parts
 
 ```bash
 lark-cli slides xml_presentation.slide replace --as user --params '{
@@ -118,15 +118,15 @@ lark-cli slides xml_presentation.slide replace --as user --params '{
   "slide_id": "slide_example_id"
 }' --data '{
   "parts": [
-    {"action":"block_replace","block_id":"bab","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新标题</p></content></shape>"},
+{"action":"block_replace","block_id":"bab","replacement":"<shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New title</p></content></shape>"},
     {"action":"block_insert","insertion":"<img src=\"<file_token>\" topLeftX=\"700\" topLeftY=\"400\" width=\"180\" height=\"100\"/>"}
   ]
 }'
 ```
 
-## 返回值
+## Return value
 
-### 成功
+### success
 
 ```json
 {
@@ -138,9 +138,9 @@ lark-cli slides xml_presentation.slide replace --as user --params '{
 }
 ```
 
-### 失败（任一 part 失败，整批不生效）
+### Failure (if any part fails, the entire batch will not take effect)
 
-失败时返回非零错误码（如 3350001）。若后端能定位失败的 part，`data` 中可能附带：
+On failure, a non-zero error code (such as 3350001) is returned. If the backend can locate the failed part, `data` may include:
 
 ```json
 {
@@ -152,36 +152,36 @@ lark-cli slides xml_presentation.slide replace --as user --params '{
 }
 ```
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |------|------|------|
-| `data.revision_id` | integer | 成功时返回更新后最新版本号 |
-| `data.failed_part_index` | integer | 失败的 part 在 `parts` 数组中的索引（从 0 起） |
-| `data.failed_reason` | string | 失败原因 |
+| `data.revision_id` | integer | Returns the latest version number after the update on success |
+| `data.failed_part_index` | integer | Index of the failed part in the `parts` array (starting from 0) |
+| `data.failed_reason` | string | Reason for failure |
 
-## 常见错误
+## Common mistakes
 
-| 错误码 | 含义 | 解决方案 |
+| Error code | Meaning | Solution |
 |--------|------|----------|
-| 3350001 | `block_id` 在当前页不存在，或 XML 格式 / 结构错误 | 重新 `slide.get` 拿最新 XML，确认 `block_id` 存在；检查 `replacement` / `insertion` 是否合法 XML |
-| 400 | `parts` 长度超过 200 | 拆多次调用 |
-| 3350002 | `revision_id` 不存在（超过当前版本号） | 用 `-1` 或实际存在的 `revision_id` |
-| 400 | XML 格式错误 | `replacement` / `insertion` 必须为合法的 XML 片段，标签闭合 + 属性引号 |
-| 403 | 权限不足 | 需要 `slides:presentation:update` 或 `slides:presentation:write_only` |
+| 3350001 | `block_id` does not exist in the current page, or the XML format/structure is wrong | Re-use `slide.get` to get the latest XML, confirm that `block_id` exists; check whether `replacement` / `insertion` is legal XML |
+| 400 | `parts` length exceeds 200 | Split multiple calls |
+| 3350002 | `revision_id` does not exist (older than the current version number) | Use `-1` or an actual `revision_id` |
+| 400 | XML format error | `replacement` / `insertion` must be a legal XML fragment, tag closure + attribute quotation marks |
+| 403 | Insufficient permissions | Requires `slides:presentation:update` or `slides:presentation:write_only` |
 
-## 注意事项
+## Notes
 
-1. **parts 原子事务**：任一条失败整批回滚，不会出现"前几条成功、后几条失败"的中间态。
-2. **block_id 的获取**：`slide.get` 返回的 XML 里每个块（shape、img、table、chart、whiteboard 等）会带 3 位 short element ID，用这个值填 `block_id` / `insert_before_block_id`。
-3. **`<img>` 必须用 file_token**：不能用外链 URL——先 [`slides +media-upload`](lark-slides-media-upload.md) 拿 token。
-4. **不能字段级 patch**：要改一个块的某个属性（比如只改 `topLeftX`），得写整块新 XML 走 `block_replace`；API 不支持"只改一个字段"。
-5. **`block_replace` 要求 `replacement` 根元素带 `id="<block_id>"`**：底层 API 的硬约束，缺失会返回 3350001。推荐走 shortcut [`+replace-slide`](lark-slides-replace-slide.md)——它会自动把 `id` 注入到 `replacement` 根元素上，用户写 XML 时不用自己加。
-6. **`<shape>` 必须有 `<content/>` 子元素**：SML 2.0 schema 要求，缺失同样触发 3350001。shortcut [`+replace-slide`](lark-slides-replace-slide.md) 会自动注入 `<content/>`，直接调底层 API 需要自己加。
-7. **`<whiteboard>` 返回结构不含内部数据**：`slide.get` 返回的 whiteboard 块只有外层标签和位置属性，SVG / Mermaid 内容不会随 XML 一起返回。但 `block_replace` 仍然可以强行覆盖——直接写入完整新 whiteboard XML 即可。
-8. **执行前必做**：`lark-cli schema slides.xml_presentation.slide.replace` 查看最新参数结构。
+1. **parts atomic transaction**: If any transaction fails, the entire batch will be rolled back, and there will be no intermediate state of "the first few transactions succeed and the last few transactions fail".
+2. Obtaining **block_id**: Each block (shape, img, table, chart, whiteboard, etc.) in the XML returned by `slide.get` will have a 3-digit short element ID. Use this value to fill in `block_id` / `insert_before_block_id`.
+3. **`<img>` must use file_token**: external link URL cannot be used - first [`slides +media-upload`](lark-slides-media-upload.md) to get the token.
+4. **Field-level patch** is not possible: If you want to change a certain attribute of a block (for example, only change `topLeftX`), you must write the entire new XML using `block_replace`; the API does not support "changing only one field".
+5. **`block_replace` requires the `replacement` root element to have `id="<block_id>"`**: a hard constraint of the underlying API, if missing it will return 3350001. It is recommended to use shortcut [`+replace-slide`](lark-slides-replace-slide.md) - it will automatically inject `id` into the `replacement` root element, and users do not need to add it themselves when writing XML.
+6. **`<shape>` must have `<content/>` child element**: SML 2.0 schema requirement, missing also triggers 3350001. shortcut [`+replace-slide`](lark-slides-replace-slide.md) will automatically inject `<content/>`, you need to add it yourself if you want to directly adjust the underlying API.
+7. **`<whiteboard>` returns structure without internal data**: The whiteboard block returned by `slide.get` only has outer tags and position attributes, and the SVG/Mermaid content will not be returned along with the XML. But `block_replace` can still force overwrite - just write the complete new whiteboard XML directly.
+8. **Must do before execution**: `lark-cli schema slides.xml_presentation.slide.replace` to view the latest parameter structure.
 
-## 相关命令
+## Related commands
 
-- [slides +replace-slide](lark-slides-replace-slide.md) — 块级替换 shortcut（推荐，自动注入 id）
-- [xml_presentation.slide get](lark-slides-xml-presentation-slide-get.md) — 读原页拿 block short ID
-- [slides +media-upload](lark-slides-media-upload.md) — 上传图片拿 file_token
-- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — 读-改-写闭环 + 决策树
+- [slides +replace-slide](lark-slides-replace-slide.md) — block-level replacement shortcut (recommended, automatically injects id)
+- [xml_presentation.slide get](lark-slides-xml-presentation-slide-get.md) — Read the original page and get the block short ID
+- [slides +media-upload](lark-slides-media-upload.md) — Upload pictures and get file_token
+- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — Read-modify-write closed loop + decision tree

@@ -1,22 +1,22 @@
 # Validation Checklist
 
-创建或大幅改写演示文稿后，必须做一次显式验证。目标是发现空白页、XML 损坏、内容截断、明显溢出、弱视觉层级和未验证输出。
+After you create or significantly rewrite a presentation, you must do an explicit validation. The goal is to detect blank pages, XML corruption, content truncation, obvious overflow, weak visual hierarchy, and unvalidated output.
 
-小型已有页编辑也要做对应范围的验证：至少读取被改页面或全文 XML，确认目标元素已更新且未破坏周边结构。
+Small existing page editors also need to verify the corresponding scope: at least read the changed page or full-text XML to confirm that the target element has been updated and the surrounding structure has not been destroyed.
 
 ## Required Flow
 
-1. 记录创建或编辑返回的 `xml_presentation_id`，以及已知的 `slide_id` / `revision_id`。
-2. 用 `xml_presentations.get` 回读全文 XML。
-3. 检查实际页数是否符合计划或用户要求。
-4. 检查每页 `<data>` 内是否有预期主要元素。
-5. 检查没有明显空白页、破损页、缺失标题或缺失主视觉。
-6. 检查页面不是全部退化为标题加 bullet list。
-7. 检查视觉层级：标题、主视觉、支撑信息三者可区分。
-8. 检查明显溢出和布局风险：重叠、越界、底部拥挤、长文本框。
-9. 在最终回复中给出简短验证记录。
+1. Record the `xml_presentation_id` returned by create or edit, and the known `slide_id` / `revision_id`.
+2. Use `xml_presentations.get` to read back the full XML.
+3. Check whether the actual number of pages meets the plan or user requirements.
+4. Check whether the expected main elements are present within `<data>` of each page.
+5. Check that there are no obvious blank pages, damaged pages, missing titles, or missing key visuals.
+6. Check that the page is not reduced to the title plus bullet list.
+7. Check the visual hierarchy: the title, main visual, and supporting information can be distinguished.
+8. Check for obvious overflow and layout risks: overlap, out-of-bounds, bottom crowding, long text boxes.
+9. Provide a brief verification record in the final response.
 
-回读命令：
+Read back command:
 
 ```bash
 lark-cli slides xml_presentations get --as user \
@@ -25,86 +25,86 @@ lark-cli slides xml_presentations get --as user \
 
 ## Automated XML Text Overlap Lint
 
-回读 XML 保存到本地文件后，优先运行 XML 语法和文本重叠静态检查：
+After reading back the XML and saving it to a local file, run XML syntax and text overlap static checks first:
 
 ```bash
 python3 skills/lark-slides/scripts/xml_text_overlap_lint.py --input <presentation.xml>
 ```
 
-通过标准：
+Passing standards:
 
-- `summary.error_count == 0`。任何 error 都必须先修复再交付。
-- 当前工具只检查 XML well-formed 和文本元素之间的明显重叠；它不检查越界、文本高度不足、图文压盖、表格/图表压盖或底部拥挤。
-- 该工具不能替代页数核对、关键内容核对或真实视觉验收。
+- `summary.error_count == 0`. Any errors must be fixed before delivery.
+- The current tool only checks for significant overlap between XML well-formed and text elements; it does not check for out-of-bounds, insufficient text height, graphic overlay, table/chart overlay, or bottom crowding.
+- This tool is not a substitute for page count verification, key content verification, or true visual acceptance.
 
-常见 code 的处理方向：
+Common code processing directions:
 
-| code | 含义 | 处理方式 |
+| code | meaning | processing method |
 |------|------|----------|
-| `xml_not_well_formed` | XML 语法错误或文本未转义 | 修复标签闭合、属性引号、`&` / `<` / `>` 转义 |
-| `bbox_overlap` | 文本元素的估算绘制区域明显重叠 | 拉开文本坐标、缩小文本框/字号，或改成明确的分栏/分组结构 |
+| `xml_not_well_formed` | XML syntax error or text not escaped | Fix tag closing, attribute quotes, `&` / `<` / `>` escaping |
+| `bbox_overlap` | The estimated drawing area of ​​text elements obviously overlaps | Spread the text coordinates, reduce the text box/font size, or change to a clear column/grouping structure |
 
 ## Page Count And Structure
 
-- 实际页数必须等于用户要求或 `slide_plan.json` 的页数。
-- 如果创建过程部分失败，先记录已创建的 `xml_presentation_id`，再回读确认哪些页已写入。
-- 每页都应包含 `<data>`，且 `<data>` 内至少有一个非背景主体元素。
-- 封面、章节页、总结页可以文字较少，但不能只有空背景。
-- 技术解释页、对比页、流程页、架构页必须有匹配的结构元素，例如分组框、连线、时间轴、表格或图形化区域。
+- The actual number of pages must equal the user request or the number of pages in `slide_plan.json`.
+- If the creation process partially fails, first record the created `xml_presentation_id`, and then read back to confirm which pages have been written.
+- Every page should contain `<data>` with at least one non-background body element within `<data>`.
+- Cover pages, chapter pages, and summary pages can have less text, but cannot have empty backgrounds.
+- Technical explanation pages, comparison pages, process pages, and architecture pages must have matching structural elements, such as group boxes, connections, timelines, tables, or graphical areas.
 
 ## Expected Elements
 
-按 `slide_plan.json` 和用户要求逐页核对：
+Check page by page according to `slide_plan.json` and user requirements:
 
-- 标题或主结论存在，并能对应 `key_message`。
-- `layout_type` 对应的主要结构已生成。
-- `visual_focus` 是页面中最醒目或最大的信息区域之一。
-- `text_density` 影响了文本量，没有用长 bullet 框替代规划。
-- `asset_need` 有真实素材时已放入正确区域；没有真实素材时，`fallback_if_missing` 已用 XML 形状、线条、标签、表格或图表兜底。
+- The title or main conclusion exists and can correspond to `key_message`.
+- The main structure corresponding to `layout_type` has been generated.
+- `visual_focus` is one of the most prominent or largest areas of information on a page.
+- `text_density` affects the amount of text and does not replace planning with long bullet boxes.
+- `asset_need` has been placed in the correct area when there is real material; when there is no real material, `fallback_if_missing` has been covered by XML shapes, lines, labels, tables or charts.
 
-如果用户指定了关键页，例如“架构解释”“Self-Attention 机制解释”“对比或演进视角”“总结页”，最终验证记录必须逐项说明这些页已存在。
+If the user specifies key pages, such as "Architecture Explanation", "Self-Attention Mechanism Explanation", "Comparison or Evolution Perspective", and "Summary Page", the final verification record must itemize that these pages exist.
 
 ## Blank Or Broken Page Signals
 
-把下面情况视为需要修复后再交付：
+Consider the following situations as requiring repair before delivery:
 
-- `<data/>` 为空，或只有背景、装饰线、空 `<content/>`。
-- 关键文本没有出现在回读 XML 中。
-- 图片仍是 `@./path`，或 `<img src>` 是 http(s) 外链。
-- 页面依赖的图片区域为空，且没有 fallback visual。
-- 返回 XML 缺页、页序明显错误，或某页内容被 shell 截断。
-- 大量形状坐标完全相同，导致主体内容重叠。
-- 渐变背景回退成空白或白底，导致文字不可读。
+- `<data/>` is empty, or only has background, decorative lines, or empty `<content/>`.
+- Key text does not appear in readback XML.
+- The image is still `@./path`, or `<img src>` is an http(s) external link.
+- The picture area that the page depends on is empty and there is no fallback visual.
+- The returned XML page is missing, the page order is obviously wrong, or the content of a page is truncated by the shell.
+- A large number of shape coordinates are exactly the same, causing the main content to overlap.
+- Gradient backgrounds fall back to blank or white, making text unreadable.
 
 ## Whiteboard Elements
 
-`slide.get` 回读 XML 时，`<whiteboard>` 块只返回位置属性（`topLeftX`、`topLeftY`、`width`、`height`），SVG / Mermaid 内容**不随 XML 返回**。
+When `slide.get` reads back XML, `<whiteboard>` blocks only return position attributes (`topLeftX`, `topLeftY`, `width`, `height`), SVG/Mermaid content is not returned with the XML.
 
-- whiteboard 验证只能核对坐标是否越界：`topLeftX + width ≤ 960`，`topLeftY + height ≤ 540`。
-- SVG 和 Mermaid 内容的正确性无法通过回读 XML 验证，需要人工视觉验收。
-- 不要在验证记录中声称 whiteboard 内容已验证，除非用户确认了视觉效果。
+- whiteboard verification can only check whether the coordinates are out of bounds: `topLeftX + width ≤ 960`, `topLeftY + height ≤ 540`.
+- The correctness of SVG and Mermaid content cannot be verified by reading back the XML and requires human visual acceptance.
+- Do not claim whiteboard content as verified in verification records unless the user confirms the visual.
 
 ## Layout And Overflow Risk
 
-优先修复这些明显风险：
+Prioritize fixing these obvious risks:
 
-- 正文或标签框高度不足，文本很可能被截断。
-- 多个主体元素在同一区域重叠，而不是有意叠加背景。
-- 重要内容越过画布边界，或贴近底部超过 `y=500`。
-- 高密度页使用单个长 bullet list，没有分栏、表格或分组。
-- 标题、主视觉、正文的字号和颜色差异太弱，视觉层级不清。
-- 所有内容页都是同一套标题加 bullets 坐标。
+- The text or label box is not tall enough and the text is likely to be truncated.
+- Multiple subject elements overlap in the same area, rather than intentionally overlapping the background.
+- Important content crosses the canvas border, or is closer to the bottom than `y=500`.
+- High-density pages use a single long bullet list with no columns, tables, or groupings.
+- The difference in font size and color between the title, main visual, and text is too weak, and the visual hierarchy is unclear.
+- All content pages have the same set of titles plus bullets coordinates.
 
 ## Verification Record
 
-最终回复必须包含简短验证记录，建议格式：
+The final response must contain a brief verification record, in the recommended format:
 
 ```text
-验证记录：
-- 回读：已执行 xml_presentations.get，实际页数 N / 预期 N。
-- 关键页：架构解释 / Self-Attention / 对比或演进 / 总结页均存在。
-- 结构：检查了主要 shape/img/table/chart 元素，无明显空白页或破损页。
-- 布局：检查了标题层级、主视觉、重叠/越界/文本溢出风险。
+Verification record:
+- Readback: xml_presentations.get executed, actual pages N / expected N.
+- Key pages: Architecture explanation/Self-Attention/Comparison or evolution/Summary page all exist.
+- Structure: Checked the main shape/img/table/chart elements, no obvious blank or broken pages.
+- Layout: Checked title hierarchy, main visual, overlap/cross-border/text overflow risks.
 ```
 
-不要声称完成了人工视觉验收，除非确实打开或获取了可视化结果。仅从 XML 静态检查得出的结论，应表述为“静态检查未发现明显问题”。
+Do not claim to have completed manual visual acceptance unless the visualization results are actually opened or obtained. The conclusion drawn from XML static inspection alone should be stated as "static inspection found no obvious problems".

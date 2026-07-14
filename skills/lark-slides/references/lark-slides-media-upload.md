@@ -1,33 +1,33 @@
 
-# slides +media-upload（上传本地图片到飞书幻灯片）
+# slides +media-upload (upload local pictures to Feishu Slides)
 
-> **前置条件：** 先阅读 [`../lark-shared/SKILL.md`](../../lark-shared/SKILL.md) 了解认证、全局参数和安全规则。
+> **Prerequisite:** Read [`../lark-shared/SKILL.md`](../../lark-shared/SKILL.md) first to understand authentication, global parameters and security rules.
 
-把本地图片上传到指定演示文稿的 drive 媒体库，返回 `file_token`。**返回的 token 作为 `<img src="...">` 的值塞进 slide XML 即可显示图片。**
+Upload local images to the specified presentation's Drive media library and return `file_token`. **Use the returned token as the value of `<img src="...">` in slide XML to display the image.**
 
-## 命令
+## Order
 
 ```bash
-# 直接传 xml_presentation_id
+# Pass xml_presentation_id directly
 lark-cli slides +media-upload --as user \
   --file ./pic.png \
   --presentation slidesXXXXXXXXXXXXXXXXXXXXXX
 
-# 传 slides URL 也行
+# You can also pass the slides URL
 lark-cli slides +media-upload --as user \
   --file ./chart.png \
   --presentation "https://xxx.feishu.cn/slides/slidesXXXXXXXXXXXXXXXXXXXXXX"
 
-# 传 wiki URL（CLI 自动 wiki.spaces.get_node 解析为真实 token，校验 obj_type=slides）
+# Pass the wiki URL (CLI automatically parses wiki.spaces.get_node into a real token and verifies obj_type=slides)
 lark-cli slides +media-upload --as user \
   --file ./pic.png \
   --presentation "https://xxx.feishu.cn/wiki/wikcnXXXXXX"
 
-# 预览（不实际上传）
+# Preview (no actual upload)
 lark-cli slides +media-upload --file ./pic.png --presentation $PRES_ID --dry-run
 ```
 
-## 返回值
+## Return value
 
 ```json
 {
@@ -38,91 +38,91 @@ lark-cli slides +media-upload --file ./pic.png --presentation $PRES_ID --dry-run
 }
 ```
 
-- **`file_token`**：把它写进 `<img src="...">`
-- **`file_name` / `size`**：上传文件元信息
-- **`presentation_id`**：解析后的真实 `xml_presentation_id`（wiki URL 解析后会变化）
+- **`file_token`**: write it into `<img src="...">`
+- **`file_name` / `size`**: Upload file meta information
+- **`presentation_id`**: the real `xml_presentation_id` after parsing (the wiki URL will change after parsing)
 
-## 参数
+## Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameters | Required | Description |
 |------|------|------|
-| `--file` | 是 | 本地图片路径，**必须是 CWD 内的相对路径**（如 `./pic.png`）。**最大 20 MB**（slides upload API 不支持分片上传） |
-| `--presentation` | 是 | `xml_presentation_id`、`/slides/<token>` URL，或 `/wiki/<token>` URL |
+| `--file` | Yes | Local image path, **must be a relative path** within CWD (such as `./pic.png`). **Max 20 MB** (slides upload API does not support multipart upload) |
+| `--presentation` | Yes | `xml_presentation_id`, `/slides/<token>` URL, or `/wiki/<token>` URL |
 
 > [!IMPORTANT]
-> **路径必须在 CWD 内**：`--file /abs/path/x.png` 或 `--file ../up/x.png` 会被 CLI 拒绝（报 `unsafe file path`）。如果素材在别的目录，先 `cd` 过去再执行。
+> **The path must be within CWD**: `--file /abs/path/x.png` or `--file ../up/x.png` will be rejected by the CLI (reporting `unsafe file path`). If the material is in another directory, `cd` it first and then execute it.
 
-## 使用流程
+## Usage process
 
-### 给已有 PPT 加带图新页
+### Add a new page with pictures to an existing PPT
 
 ```bash
-# 1) 上传图片
+# 1) Upload pictures
 TOKEN=$(lark-cli slides +media-upload --as user \
   --file ./pic.png \
   --presentation $PRES_ID | jq -r .data.file_token)
 
-# 2) 用 file_token 创建带图新页
+# 2) Use file_token to create a new page with pictures
 lark-cli slides xml_presentation.slide create --as user \
   --params "{\"xml_presentation_id\":\"$PRES_ID\"}" \
   --data "{\"slide\":{\"content\":\"<slide xmlns=\\\"http://www.larkoffice.com/sml/2.0\\\"><data><img src=\\\"$TOKEN\\\" topLeftX=\\\"100\\\" topLeftY=\\\"100\\\" width=\\\"320\\\" height=\\\"180\\\"/></data></slide>\"}}"
 ```
 
-### 新建带图 PPT（推荐用 `+create --slides` 的 `@` 占位符，一步到位）
+### Create a new PPT with pictures (it is recommended to use the `@` placeholder of `+create --slides`, which is done in one step)
 
 ```bash
-# 不需要单独 +media-upload，写 src="@<本地路径>" 即可
-lark-cli slides +create --as user --title "图测试" --slides '[
+# No need to separate +media-upload, just write src="@<local path>"
+lark-cli slides +create --as user --title "Graph test" --slides '[
   "<slide xmlns=\"http://www.larkoffice.com/sml/2.0\"><data><img src=\"@./pic.png\" topLeftX=\"100\" topLeftY=\"100\" width=\"320\" height=\"180\"/></data></slide>"
 ]'
 ```
 
-详见 [+create 文档](lark-slides-create.md#本地图片path-占位符)。
+See [+create documentation](lark-slides-create.md#local image path-placeholder) for details.
 
-### 给已有 PPT 的已有页加图
+### Add pictures to existing pages with PPT
 
-拿到 `file_token` 后走 [`+replace-slide`](lark-slides-replace-slide.md) 的 `block_insert`，不用搬原 XML、不改 `slide_id`、不打乱页序：
+After getting the `file_token`, go to the `block_insert` of [`+replace-slide`](lark-slides-replace-slide.md). There is no need to move the original XML, change the `slide_id`, or disrupt the page order:
 
 ```bash
 PRES_ID=xxx
-SID=yyy       # 要加图的那一页
+SID=yyy # The page to add pictures to
 
-# 1) 上传图片拿 file_token
+# 1) Upload pictures and get file_token
 TOKEN=$(lark-cli slides +media-upload --as user \
   --file ./pic.png --presentation $PRES_ID | jq -r '.data.file_token')
 
-# 2) block_insert 到页末（或用 insert_before_block_id 指定插入位置）
+# 2) block_insert to the end of the page (or use insert_before_block_id to specify the insertion position)
 lark-cli slides +replace-slide --as user \
   --presentation "$PRES_ID" --slide-id "$SID" \
   --parts "$(jq -n --arg token "$TOKEN" \
     '[{action:"block_insert",insertion:("<img src=\""+$token+"\" topLeftX=\"500\" topLeftY=\"100\" width=\"200\" height=\"150\"/>")}]')"
 ```
 
-注意事项：
+Things to note:
 
-1. **`<img>` 坐标避开现有元素** —— 先读现有元素 bbox 挑空白区；空间不够就先用 `block_replace` 挪动/缩小现有元素后再放图
-2. **`<img>` 的 `width:height` 对齐原图比例** —— 比例不一致会被裁剪，参见 [xml-schema-quick-ref.md](xml-schema-quick-ref.md) `<img>` 说明
+1. **`<img>` coordinates avoid existing elements** - read the existing elements first, bbox and select the blank area; if there is not enough space, use `block_replace` first to move/shrink the existing elements before placing the image
+2. **`<img>`’s `width:height` aligns with the original image proportion** - if the proportion is inconsistent, it will be cropped, see [xml-schema-quick-ref.md](xml-schema-quick-ref.md) `<img>` description
 
-## 工作原理
+## Working principle
 
-`+media-upload` 内部调用 `POST /open-apis/drive/v1/medias/upload_all`（单次上传，最大 20 MB），固定使用：
+`+media-upload` internally calls `POST /open-apis/drive/v1/medias/upload_all` (single upload, maximum 20 MB), fixed use:
 
-- `parent_type=slide_file`（slides 后端唯一接受的取值，已实测验证）
+- `parent_type=slide_file` (the only value accepted by the slides backend, verified by actual testing)
 - `parent_node=<xml_presentation_id>`
 
-**不要尝试用 `slides_image`、`slide_image` 等 parent_type**——后端会返回 1061001 / 1061002 错误。这是 slides 的特殊约定。
+**Don't try to use `slides_image`, `slide_image`, etc. parent_type** - the backend will return 1061001 / 1061002 errors. This is a special convention for slides.
 
-## 常见错误
+## Common mistakes
 
-| 错误码 | 含义 | 解决方案 |
+| Error code | Meaning | Solution |
 |--------|------|----------|
-| 1061002 | params error / 不支持的 parent_type | 不要用原生 API 自己拼 parent_type；用 `+media-upload` 即可 |
-| 1061004 | forbidden：当前身份对该演示文稿无编辑权限 | 确认当前身份（user 或 bot）对目标 PPT 有编辑权限。bot 模式常见原因：PPT 不是该 bot 创建的——可用 `+create --as bot` 新建，或以 user 身份给 bot 授权 `lark-cli drive permission.members create --as user ...` |
-| 1061044 | parent node not exist | `--presentation` 给的 token 不对，或不是 slides 类型 |
-| 403 | 权限不足 | 检查 `docs:document.media:upload` scope；wiki URL 还需要 `wiki:node:read` |
+| 1061002 | params error / unsupported parent_type | Do not use the native API to spell parent_type yourself; use `+media-upload` |
+| 1061004 | forbidden: The current identity does not have editing permissions for this presentation | Confirm that the current identity (user or bot) has editing permissions for the target PPT. Common reasons for bot mode: The PPT was not created by the bot - you can use `+create --as bot` to create a new one, or authorize the bot as a user `lark-cli drive permission.members create --as user...` |
+| 1061044 | parent node not exist | The token given by `--presentation` is wrong or not of slides type |
+| 403 | Insufficient permissions | Check `docs:document.media:upload` scope; wiki URL also requires `wiki:node:read` |
 
-## 相关命令
+## Related commands
 
-- [+create](lark-slides-create.md) — 新建 PPT（支持 `@` 占位符自动上传图片）
-- [+replace-slide](lark-slides-replace-slide.md) — 给已有页加图 / 换图（`block_insert` / `block_replace`）
-- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) — 创建 slide 页面（拿到 file_token 后塞进 XML）
+- [+create](lark-slides-create.md) — Create a new PPT (supports `@` placeholder to automatically upload images)
+- [+replace-slide](lark-slides-replace-slide.md) — Add/replace images to existing pages (`block_insert` / `block_replace`)
+- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) — Create a slide page (get the file_token and insert it into XML)

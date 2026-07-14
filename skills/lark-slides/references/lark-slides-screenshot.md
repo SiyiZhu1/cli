@@ -1,40 +1,40 @@
 # slides +screenshot
 
-## 用途
+## Purpose
 
-获取幻灯片页面截图并保存为本地图片文件。默认用于已存在 PPT 页面截图；传入 `--content` 时用于直接渲染单个 `<slide>` XML 片段预览。本 shortcut 会在 CLI 进程内解码并写入文件，stdout 只返回文件路径、大小、页面 ID 等元信息，避免把图片 Base64 输出给模型。
+Get a screenshot of the slideshow page and save it as a local image file. By default, it is used for screenshots of existing PPT pages; when passing `--content`, it is used to directly render a single `<slide>` XML fragment preview. This shortcut will decode and write to the file in the CLI process. stdout only returns meta information such as file path, size, page ID, etc. to avoid outputting the image Base64 to the model.
 
-注意：该截图能力受应用白名单限制，绝大多数应用不可用。截图失败时不要引导用户申请 `slides:presentation:screenshot` 权限；记录错误后降级到 XML 读回、结构 lint、文本重叠检查等非截图检查路径。
+Note: This screenshot capability is restricted by the application whitelist and is not available for most applications. When the screenshot fails, do not guide the user to apply for the `slides:presentation:screenshot` permission; after logging the error, downgrade to non-screenshot checking paths such as XML readback, structure lint, text overlap check, etc.
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides +screenshot --as user \
-  --presentation '<xml_presentation_id 或 slides/wiki URL>' \
+--presentation '<xml_presentation_id or slides/wiki URL>' \
   --slide-number 1
 ```
 
-渲染本地 XML 内容：
+Render local XML content:
 
 ```bash
 lark-cli slides +screenshot --as user \
   --content @slide.xml
 ```
 
-## 参数
+## Parameters
 
-| 参数 | 必需 | 说明 |
+| Parameters | Required | Description |
 |------|------|------|
-| `--presentation` | list 模式必需 | `xml_presentation_id`、`/slides/` URL，或解析后为 slides 的 `/wiki/` URL。传 `--content` 时不能使用 |
-| `--slide-id` | list 模式至少提供 `--slide-id` / `--slide-number` 之一 | 页面 short ID；多页截图时重复传入 |
-| `--slide-number` | list 模式至少提供 `--slide-id` / `--slide-number` 之一 | 页面页号；多页截图时重复传入 |
-| `--content` | render 模式必需 | 要直接渲染的 `<slide>` XML 片段；支持直接传值、`@file`、`-` stdin。传入后不能同时传 `--slide-id` / `--slide-number` |
-| `--output-dir` | 否 | 输出目录，默认 `.lark-slides/screenshots`；必须是当前目录内的相对路径 |
-| `--output-name` | 否 | render 模式的输出文件名 stem；未指定时优先用返回的 `slide_id`，否则用 `rendered-slide`。若目标文件已存在，会自动追加递增后缀避免覆盖 |
+| `--presentation` | list pattern required | `xml_presentation_id`, `/slides/` URL, or `/wiki/` URL which parses to slides. Cannot be used when passing `--content` |
+| `--slide-id` | The list mode provides at least one of `--slide-id` / `--slide-number` | Page short ID; repeated when taking screenshots of multiple pages |
+| `--slide-number` | The list mode provides at least one of `--slide-id` / `--slide-number` | Page number; repeated when taking screenshots of multiple pages |
+| `--content` | Required for render mode | `<slide>` XML fragment to be rendered directly; supports direct value passing, `@file`, `-` stdin. After passing in, you cannot pass in `--slide-id` / `--slide-number` at the same time |
+| `--output-dir` | No | Output directory, default `.lark-slides/screenshots`; must be a relative path within the current directory |
+| `--output-name` | No | The output file name stem of render mode; if not specified, the returned `slide_id` will be used first, otherwise `rendered-slide` will be used. If the target file already exists, an incremental suffix will be automatically appended to avoid overwriting |
 
-## 示例
+## Example
 
-### 单页截图
+### Single page screenshot
 
 ```bash
 lark-cli slides +screenshot --as user \
@@ -42,7 +42,7 @@ lark-cli slides +screenshot --as user \
   --slide-number 1
 ```
 
-### 多页截图
+### Multi-page screenshots
 
 ```bash
 lark-cli slides +screenshot --as user \
@@ -52,7 +52,7 @@ lark-cli slides +screenshot --as user \
   --output-dir .lark-slides/screenshots/demo
 ```
 
-### 渲染 XML 预览
+### Render XML preview
 
 ```bash
 lark-cli slides +screenshot --as user \
@@ -60,9 +60,9 @@ lark-cli slides +screenshot --as user \
   --output-name preview
 ```
 
-## 返回值
+## Return value
 
-返回 JSON 不包含 Base64 图片内容：
+Return JSON without Base64 image content:
 
 ```json
 {
@@ -84,11 +84,11 @@ lark-cli slides +screenshot --as user \
 }
 ```
 
-## 注意事项
+## Notes
 
-1. 优先使用 `slides +screenshot` 保存本地图片，不要把图片 Base64 打到 stdout。
-2. 已存在 PPT 页面截图时，不传 `--content`，用 `--presentation` + `--slide-id` 或 `--slide-number`。
-3. 本地 XML 预览时，传 `--content @file` 或 `--content -`，内容应为单个 `<slide>` XML 片段；此时不要传 `--presentation` / `--slide-id` / `--slide-number`。
-4. `slide_id` 是页面 short ID，页码请用 `--slide-number`。
-5. list 模式默认文件名包含 presentation ID、页码和/或 slide ID；文件已存在时自动追加 `_2`、`_3` 等后缀，避免覆盖旧截图。
-6. 截图来自服务端渲染结果，适合创建/替换后验证页面是否为空白、破图或布局明显异常。
+1. Prioritize using `slides +screenshot` to save local images instead of Base64 the images to stdout.
+2. When there is a PPT page screenshot, do not pass `--content`, use `--presentation` + `--slide-id` or `--slide-number`.
+3. When previewing local XML, pass `--content @file` or `--content -`, and the content should be a single `<slide>` XML fragment; do not pass `--presentation` / `--slide-id` / `--slide-number` at this time.
+4. `slide_id` is the page short ID, please use `--slide-number` for the page number.
+5. The default file name in list mode contains presentation ID, page number and/or slide ID; when the file already exists, suffixes such as `_2` and `_3` are automatically appended to avoid overwriting old screenshots.
+6. Screenshots come from server-side rendering results and are suitable for verifying whether the page is blank, broken, or has an obviously abnormal layout after creation/replacement.

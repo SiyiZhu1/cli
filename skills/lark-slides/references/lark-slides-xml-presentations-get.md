@@ -1,22 +1,22 @@
 # lark-slides xml_presentations get
 
-## 用途
+## Purpose
 
-读取飞书幻灯片（PPT）演示文稿的完整 XML 内容信息。
+Read the complete XML content information of Feishu Slideshow (PPT) presentation.
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides xml_presentations get --as user --params '<json_params>'
 ```
 
-## 参数说明
+## Parameter description
 
-| 参数 | 类型 | 必需 | 说明 |
+| Parameters | Type | Required | Description |
 |------|------|------|------|
-| `--params` | JSON string | 是 | 路径参数与查询参数，结构以 schema 为准 |
+| `--params` | JSON string | Yes | Path parameters and query parameters, the structure is subject to schema |
 
-### params JSON 结构
+### params JSON structure
 
 ```json
 {
@@ -25,34 +25,34 @@ lark-cli slides xml_presentations get --as user --params '<json_params>'
 }
 ```
 
-| 字段 | 类型 | 必需 | 说明 |
+| Field | Type | Required | Description |
 |------|------|------|------|
-| `xml_presentation_id` | string | 是 | 演示文稿的唯一标识符 |
-| `revision_id` | integer | 否 | 版本号，`-1` 表示最新版本 |
+| `xml_presentation_id` | string | is | a unique identifier for the presentation |
+| `revision_id` | integer | No | Version number, `-1` means the latest version |
 
-## 使用示例
+## Usage example
 
-### 基础示例
+### Basic example
 
 ```bash
 lark-cli slides xml_presentations get --as user --params '{"xml_presentation_id":"slides_example_presentation_id"}'
 ```
 
-### 结合 jq 格式化输出
+### Combined with jq formatted output
 
 ```bash
 lark-cli slides xml_presentations get --as user --params '{"xml_presentation_id":"slides_example_presentation_id"}' | jq -r '.data.xml_presentation.content'
 ```
 
-### 保存到文件
+### Save to file
 
 ```bash
 lark-cli slides xml_presentations get --as user --params '{"xml_presentation_id":"slides_example_presentation_id"}' > presentation_data.json
 ```
 
-## 返回值
+## Return value
 
-成功时返回演示文稿的完整信息：
+Returns the presentation's complete information on success:
 
 ```json
 {
@@ -68,31 +68,31 @@ lark-cli slides xml_presentations get --as user --params '{"xml_presentation_id"
 }
 ```
 
-### 返回字段说明
+### Return field description
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |------|------|------|
-| `data.xml_presentation.presentation_id` | string | 演示文稿唯一标识 |
-| `data.xml_presentation.revision_id` | integer | 版本号 |
-| `data.xml_presentation.content` | string | XML 格式的完整内容 |
+| `data.xml_presentation.presentation_id` | string | Presentation unique identifier |
+| `data.xml_presentation.revision_id` | integer | version number |
+| `data.xml_presentation.content` | string | Complete content in XML format |
 
-## 常见错误
+## Common mistakes
 
-| 错误码 | 含义 | 解决方案 |
+| Error code | Meaning | Solution |
 |--------|------|----------|
-| 404 | 演示文稿不存在 | 检查 `xml_presentation_id` 是否正确 |
-| 403 | 权限不足 | 检查是否拥有 `slides:presentation:read` scope，或是否有访问权限 |
-| 400 | 参数格式错误 | 确保 `--params` 是合法的 JSON 字符串 |
+| 404 | Presentation does not exist | Check if `xml_presentation_id` is correct |
+| 403 | Insufficient permissions | Check if you have the `slides:presentation:read` scope, or if you have access rights |
+| 400 | Parameter format error | Make sure `--params` is a legal JSON string |
 
-## 注意事项
+## Notes
 
-1. **执行前必做**: 使用 `lark-cli schema slides.xml_presentations.get` 查看最新的参数结构
-2. 返回的 XML 在 `data.xml_presentation.content` 字段中
-3. 如果只需要部分信息，可以使用 `jq` 等工具过滤返回结果
-4. 建议将获取的 XML 保存为文件，便于后续编辑或备份
+1. **Must do before execution**: Use `lark-cli schema slides.xml_presentations.get` to view the latest parameter structure
+2. The returned XML is in the `data.xml_presentation.content` field
+3. If you only need part of the information, you can use tools such as `jq` to filter the returned results.
+4. It is recommended to save the obtained XML as a file for subsequent editing or backup.
 
-## 相关命令
+## Related commands
 
-- [slides +create](lark-slides-create.md) - 创建空白 PPT
-- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) - 添加幻灯片页面
-- [xml_presentation.slide delete](lark-slides-xml-presentation-slide-delete.md) - 删除幻灯片页面
+- [slides +create](lark-slides-create.md) - Create a blank PPT
+- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) - Add slide page
+- [xml_presentation.slide delete](lark-slides-xml-presentation-slide-delete.md) - Delete the slide page

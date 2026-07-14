@@ -1,8 +1,8 @@
 # Visual Planning
 
-新建演示文稿或大幅改写页面时，在 `slide_plan.json` 完成后、生成 XML 前读取本文件。目标是让 `layout_type`、`visual_focus`、`text_density` 变成实际页面几何，而不是只写在 plan 里。
+When creating a new presentation or substantially rewriting the page, this file is read after `slide_plan.json` is completed and before the XML is generated. The goal is to make `layout_type`, `visual_focus`, and `text_density` become actual page geometry instead of just written in the plan.
 
-默认画布按 `960 x 540` 规划。已有页面回读 XML 可以影响具体坐标，但不能覆盖这些原则：页面要有主视觉区域、文本要受密度约束、不同 `layout_type` 必须产生明显不同的坐标结构。
+The default canvas is planned as `960 x 540`. Existing page readback XML can affect specific coordinates, but it cannot override these principles: the page must have a main visual area, the text must be density-constrained, and different `layout_type` must produce significantly different coordinate structures.
 
 ## Core Rules
 

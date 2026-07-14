@@ -1,22 +1,22 @@
 # lark-slides xml_presentation.slide get
 
-## 用途
+## Purpose
 
-按 `slide_id` 拉取指定演示文稿单页的 XML 内容（可指定历史版本）。常用于"读-改-写"编辑闭环的第一步。
+Press `slide_id` to pull the XML content of a single page of the specified presentation (historical version can be specified). It is often used as the first step in the "read-modify-write" editing closed loop.
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides xml_presentation.slide get --as user --params '<json_params>'
 ```
 
-## 参数说明
+## Parameter description
 
-| 参数 | 类型 | 必需 | 说明 |
+| Parameters | Type | Required | Description |
 |------|------|------|------|
-| `--params` | JSON string | 是 | 路径参数与查询参数 |
+| `--params` | JSON string | Yes | Path parameters and query parameters |
 
-### params JSON 结构
+### params JSON structure
 
 ```json
 {
@@ -26,15 +26,15 @@ lark-cli slides xml_presentation.slide get --as user --params '<json_params>'
 }
 ```
 
-| 字段 | 类型 | 必需 | 说明 |
+| Field | Type | Required | Description |
 |------|------|------|------|
-| `xml_presentation_id` | string | 是 | 目标演示文稿唯一标识 |
-| `slide_id` | string | 是 | 目标页面唯一标识 |
-| `revision_id` | integer | 否 | 版本号，`-1` 表示最新版（默认）|
+| `xml_presentation_id` | string | yes | The unique identifier of the target presentation |
+| `slide_id` | string | Yes | The unique identifier of the target page |
+| `revision_id` | integer | No | Version number, `-1` means the latest version (default) |
 
-## 使用示例
+## Usage example
 
-### 读最新版本
+### Read the latest version
 
 ```bash
 lark-cli slides xml_presentation.slide get --as user --params '{
@@ -43,7 +43,7 @@ lark-cli slides xml_presentation.slide get --as user --params '{
 }'
 ```
 
-### 只提取 XML 内容
+### Extract XML content only
 
 ```bash
 lark-cli slides xml_presentation.slide get --as user \
@@ -51,7 +51,7 @@ lark-cli slides xml_presentation.slide get --as user \
   | jq -r '.data.slide.content'
 ```
 
-### 读指定历史版本
+### Read the specified historical version
 
 ```bash
 lark-cli slides xml_presentation.slide get --as user --params '{
@@ -61,7 +61,7 @@ lark-cli slides xml_presentation.slide get --as user --params '{
 }'
 ```
 
-## 返回值
+## Return value
 
 ```json
 {
@@ -77,24 +77,24 @@ lark-cli slides xml_presentation.slide get --as user --params '{
 }
 ```
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |------|------|------|
-| `data.slide.slide_id` | string | 页面唯一标识 |
-| `data.slide.content` | string | 页面完整 XML（`<slide>` 根节点，不含 xmlns）|
-| `data.revision_id` | integer | 此次读到的版本号，可用于后续 replace 的乐观锁 |
+| `data.slide.slide_id` | string | Page unique identifier |
+| `data.slide.content` | string | Complete XML of the page (`<slide>` root node, excluding xmlns) |
+| `data.revision_id` | integer | The version number read this time can be used for optimistic locking of subsequent replace |
 
-## 常见错误
+## Common mistakes
 
-| 错误码 | 含义 | 解决方案 |
+| Error code | Meaning | Solution |
 |--------|------|----------|
-| 404 | 演示文稿或页面不存在 | 检查 `xml_presentation_id` / `slide_id` |
-| 403 | 权限不足 | 需要 `slides:presentation:read` scope，并对该 PPT 有访问权限 |
-| 400 | `revision_id` 不存在 | 传了无效版本号，用 `-1` 或真实存在的版本号 |
+| 404 | Presentation or page does not exist | Check `xml_presentation_id` / `slide_id` |
+| 403 | Insufficient permissions | Requires `slides:presentation:read` scope and access to the PPT |
+| 400 | `revision_id` does not exist | An invalid version number was passed, use `-1` or a real version number |
 
-## 注意事项
+## Notes
 
-1. **执行前必做**：`lark-cli schema slides.xml_presentation.slide.get` 查看最新参数结构
-2. **block_id 提取**：返回 XML 里每个顶层块（shape、img、table、chart、whiteboard 等）的 `id` 属性即为 `block_id`，通常是 3 字符短码，例如 `<shape id="bUn" ...>`。用以下命令列出当前页所有 block_id：
+1. **Must be done before execution**: `lark-cli schema slides.xml_presentation.slide.get` to view the latest parameter structure
+2. **block_id extraction**: The `id` attribute of each top-level block (shape, img, table, chart, whiteboard, etc.) returned in XML is `block_id`, which is usually a 3-character short code, such as `<shape id="bUn" ...>`. Use the following command to list all block_ids of the current page:
 
    ```bash
    lark-cli slides xml_presentation.slide get --as user \
@@ -102,9 +102,9 @@ lark-cli slides xml_presentation.slide get --as user --params '{
      | jq -r '.data.slide.content' | grep -oE 'id="[^"]+"' | sed 's/id="//;s/"//'
    ```
 
-## 相关命令
+## Related commands
 
-- [slides +replace-slide](lark-slides-replace-slide.md) — 块级替换 shortcut（推荐）
-- [xml_presentation.slide replace](lark-slides-xml-presentation-slide-replace.md) — 底层 replace API 参考
-- [xml_presentations get](lark-slides-xml-presentations-get.md) — 读整个 PPT
-- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — 读-改-写闭环
+- [slides +replace-slide](lark-slides-replace-slide.md) — block-level replacement shortcut (recommended)
+- [xml_presentation.slide replace](lark-slides-xml-presentation-slide-replace.md) — Low-level replace API reference
+- [xml_presentations get](lark-slides-xml-presentations-get.md) — Read the entire PPT
+- [lark-slides-edit-workflows.md](lark-slides-edit-workflows.md) — read-modify-write closed loop

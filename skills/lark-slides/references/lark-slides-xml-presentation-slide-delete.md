@@ -1,22 +1,22 @@
 # lark-slides xml_presentation.slide delete
 
-## 用途
+## Purpose
 
-删除指定 XML 演示文稿中的幻灯片页面。
+Deletes the slide page from the specified XML presentation.
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides xml_presentation.slide delete --as user --params '<json_params>'
 ```
 
-## 参数说明
+## Parameter description
 
-| 参数 | 类型 | 必需 | 说明 |
+| Parameters | Type | Required | Description |
 |------|------|------|------|
-| `--params` | JSON string | 是 | 路径参数与查询参数 |
+| `--params` | JSON string | Yes | Path parameters and query parameters |
 
-### params JSON 结构
+### params JSON structure
 
 ```json
 {
@@ -27,16 +27,16 @@ lark-cli slides xml_presentation.slide delete --as user --params '<json_params>'
 }
 ```
 
-| 字段 | 类型 | 必需 | 说明 |
+| Field | Type | Required | Description |
 |------|------|------|------|
-| `xml_presentation_id` | string | 是 | 演示文稿的唯一标识符 |
-| `slide_id` | string | 是 | 要删除的幻灯片唯一标识符 |
-| `revision_id` | integer | 否 | 演示文稿版本号，`-1` 表示最新版本 |
-| `tid` | string | 否 | 锁的事务 ID |
+| `xml_presentation_id` | string | is | a unique identifier for the presentation |
+| `slide_id` | string | Yes | The unique identifier of the slide to be deleted |
+| `revision_id` | integer | No | Presentation version number, `-1` means the latest version |
+| `tid` | string | no | transaction ID of the lock |
 
-## 使用示例
+## Usage example
 
-### 删除指定幻灯片
+### Delete the specified slide
 
 ```bash
 lark-cli slides xml_presentation.slide delete --as user --params '{
@@ -45,19 +45,19 @@ lark-cli slides xml_presentation.slide delete --as user --params '{
 }'
 ```
 
-### 结合查询删除（使用 jq）
+### Combined with query deletion (using jq)
 
 ```bash
-# 先读取 XML 内容，确认待删除页面
+# First read the XML content and confirm the page to be deleted
 lark-cli slides xml_presentations get --as user --params '{"xml_presentation_id":"slides_example_presentation_id"}' | jq -r '.data.xml_presentation.content'
 
-# 然后按已知 slide_id 删除
+# Then delete by known slide_id
 lark-cli slides xml_presentation.slide delete --as user --params '{"xml_presentation_id":"slides_example_presentation_id","slide_id":"slide_example_id"}'
 ```
 
-## 返回值
+## Return value
 
-成功时返回删除确认信息：
+Deletion confirmation message is returned when successful:
 
 ```json
 {
@@ -69,46 +69,46 @@ lark-cli slides xml_presentation.slide delete --as user --params '{"xml_presenta
 }
 ```
 
-### 返回字段说明
+### Return field description
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |------|------|------|
-| `data.revision_id` | integer | 删除后的最新版本号 |
+| `data.revision_id` | integer | The latest version number after deletion |
 
-## 常见错误
+## Common mistakes
 
-| 错误码 | 含义 | 解决方案 |
+| Error code | Meaning | Solution |
 |--------|------|----------|
-| 404 | 演示文稿不存在 | 检查 `xml_presentation_id` 是否正确 |
-| 404 | 幻灯片不存在 | 检查 `slide_id` 是否正确，或该幻灯片已被删除 |
-| 400 | 无法删除唯一幻灯片 | 演示文稿至少保留一页幻灯片 |
-| 403 | 权限不足 | 检查是否拥有 `slides:presentation:update` 或 `slides:presentation:write_only` scope |
+| 404 | Presentation does not exist | Check if `xml_presentation_id` is correct |
+| 404 | Slide does not exist | Check if `slide_id` is correct, or the slide has been deleted |
+| 400 | Unable to delete unique slide | Presentation retains at least one slide |
+| 403 | Insufficient permissions | Check if you have `slides:presentation:update` or `slides:presentation:write_only` scope |
 
-## 注意事项
+## Notes
 
-1. **执行前必做**: 使用 `lark-cli schema slides.xml_presentation.slide.delete` 查看最新的参数结构
-2. **删除不可逆**: 删除操作无法撤销，请确保已备份重要内容
-3. **至少保留一页**: 演示文稿必须至少保留一页幻灯片，删除最后一页会报错
-4. **版本控制**: 如果依赖版本号并发控制，删除前先确认 `revision_id`
-5. **获取 slide_id**: 创建幻灯片时请保存返回值；仅靠 `get` 返回的 XML 无法直接推导服务端 short ID
+1. **Must do before execution**: Use `lark-cli schema slides.xml_presentation.slide.delete` to view the latest parameter structure
+2. **Irreversible deletion**: The deletion operation cannot be undone, please make sure you have backed up important content.
+3. **Keep at least one page**: The presentation must keep at least one slide. If you delete the last page, an error will be reported.
+4. **Version Control**: If you rely on version number concurrency control, confirm `revision_id` before deleting it.
+5. **Get slide_id**: Please save the return value when creating the slide; the server-side short ID cannot be directly deduced solely from the XML returned by `get`
 
-## 如何获取 slide_id
+## How to get slide_id
 
-### 方法 1: 创建时保存
+### Method 1: Save when creating
 
 ```bash
 lark-cli slides xml_presentation.slide create --as user --params '{"xml_presentation_id":"slides_example_presentation_id"}' --data '{
   "slide": {
-    "content": "<slide xmlns=\"http://www.larkoffice.com/sml/2.0\"><data><shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>新页面</p></content></shape></data></slide>"
+"content": "<slide xmlns=\"http://www.larkoffice.com/sml/2.0\"><data><shape type=\"text\" topLeftX=\"80\" topLeftY=\"80\" width=\"800\" height=\"120\"><content textType=\"title\"><p>New page</p></content></shape></data></slide>"
   }
 }'
 ```
 
-返回结果中的 `slide_id` 就是后续删除所需的值。
+The `slide_id` in the returned result is the value required for subsequent deletion.
 
-## 批量删除建议
+## Batch deletion suggestions
 
-如果需要删除多张幻灯片，建议先整理好待删 `slide_id` 列表，再逐个删除：
+If you need to delete multiple slides, it is recommended to organize the `slide_id` list to be deleted first, and then delete them one by one:
 
 ```bash
 for slide_id in sld_a sld_b sld_c; do
@@ -116,8 +116,8 @@ for slide_id in sld_a sld_b sld_c; do
 done
 ```
 
-## 相关命令
+## Related commands
 
-- [slides +create](lark-slides-create.md) - 创建空白 PPT
-- [xml_presentations get](lark-slides-xml-presentations-get.md) - 读取 PPT 内容
-- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) - 添加幻灯片页面
+- [slides +create](lark-slides-create.md) - Create a blank PPT
+- [xml_presentations get](lark-slides-xml-presentations-get.md) - Read PPT content
+- [xml_presentation.slide create](lark-slides-xml-presentation-slide-create.md) - Add slide page

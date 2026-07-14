@@ -1,10 +1,10 @@
-# slides +replace-pages（多页整页重建）
+# slides +replace-pages (multi-page full page reconstruction)
 
-批量替换已有演示文稿里的多个页面，保持原 `xml_presentation_id` 和原 Slides 链接不变。适合多页版式大改、坐标重排、整页视觉重建；单个文本框、图片或 shape 的局部编辑仍优先用 [`+replace-slide`](lark-slides-replace-slide.md)。
+Batch replace multiple pages in existing presentations, keeping the original `xml_presentation_id` and original Slides links unchanged. Suitable for multi-page layout changes, coordinate rearrangement, and full-page visual reconstruction; partial editing of a single text box, picture, or shape is still preferred with [`+replace-slide`](lark-slides-replace-slide.md).
 
-> 重要：这是多步编排，不是后端原子事务。CLI 对每页执行“先创建新页到旧页前，再删除旧页”；创建失败时旧页会保留。删除失败时可能出现新旧页同时存在，需要按返回结果继续处理。
+> Important: This is a multi-step orchestration, not a backend atomic transaction. The CLI performs "first create a new page before the old page, and then delete the old page" for each page; the old page will be retained if the creation fails. When deletion fails, old and new pages may exist at the same time, and you need to continue processing according to the returned results.
 
-## 命令
+## Order
 
 ```bash
 lark-cli slides +replace-pages \
@@ -13,15 +13,15 @@ lark-cli slides +replace-pages \
   --pages @pages.json
 ```
 
-## 参数
+## Parameters
 
-| 参数 | 必需 | 说明 |
+| Parameters | Required | Description |
 |------|------|------|
-| `--presentation` | 是 | `xml_presentation_id`、`/slides/` URL 或 `/wiki/` URL |
-| `--pages` | 是 | JSON 数组，每项包含 `slide_id` 和 `content`；支持 literal、`@file`、stdin `-` |
-| `--dry-run` | 否 | 基于 `slide_id` 输入输出替换计划，不执行 create/delete |
-| `--continue-on-error` | 否 | 默认失败即停；开启后继续处理后续页，并在结果中标记失败项 |
-| `--validate-only` | 否 | 只校验输入并生成替换计划，不执行 Slides get/create/delete |
+| `--presentation` | Yes | `xml_presentation_id`, `/slides/` URL or `/wiki/` URL |
+| `--pages` | Yes | JSON array, each item contains `slide_id` and `content`; supports literal, `@file`, stdin `-` |
+| `--dry-run` | No | Based on `slide_id` input and output replacement plan, do not execute create/delete |
+| `--continue-on-error` | No | Stop on failure by default; when enabled, continue processing subsequent pages and mark failed items in the results |
+| `--validate-only` | No | Only validate input and generate replacement plan, do not execute Slides get/create/delete |
 
 ## pages.json
 
@@ -38,12 +38,12 @@ lark-cli slides +replace-pages \
 ]
 ```
 
-规则：
+rule:
 
-- 每项必须提供 `slide_id`；不支持 `slide_number`。
-- `content` 必须是完整 `<slide>...</slide>` XML。
-- 同一批次不能重复 `slide_id`。
-- CLI 不会回读整份 presentation；如果 `slide_id` 已失效，create/delete 阶段会返回对应错误。
+- `slide_id` must be provided for each item; `slide_number` is not supported.
+- `content` must be full `<slide>...</slide>` XML.
+- `slide_id` cannot be repeated in the same batch.
+- The CLI will not read back the entire presentation; if `slide_id` is invalid, the create/delete phase will return corresponding errors.
 
 ## Dry Run
 
@@ -54,9 +54,9 @@ lark-cli slides +replace-pages --as user \
   --dry-run
 ```
 
-输出包含 `xml_presentation_id`、`pages_count`、`plan`，以及每页的 `old_slide_id`、`insert_before_slide_id` 和动作 `create_before_then_delete_old`。Dry-run 只基于输入的 `slide_id` 构造计划，不会调用 `xml_presentations.get`，也不会执行 create/delete。
+The output contains `xml_presentation_id`, `pages_count`, `plan`, as well as `old_slide_id`, `insert_before_slide_id` and action `create_before_then_delete_old` for each page. Dry-run only constructs a plan based on the input `slide_id` and does not call `xml_presentations.get` nor perform create/delete.
 
-## 成功输出
+## Successful output
 
 ```json
 {
@@ -79,17 +79,17 @@ lark-cli slides +replace-pages --as user \
 }
 ```
 
-如果使用 `--continue-on-error` 且任一页面失败，CLI 会继续处理后续页，但最终以 partial failure 非零退出；stdout 仍保留完整 `results`，顶层 `ok` 为 `false`，`status` 为 `partial_failure`。
+If `--continue-on-error` is used and any page fails, the CLI continues processing subsequent pages but eventually exits with a non-zero partial failure; stdout remains intact with `results`, top-level `ok` is `false`, and `status` is `partial_failure`.
 
-`status` 可能为：
+`status` may be:
 
-- `replaced`：新页创建成功，旧页删除成功。
-- `create_failed`：新页创建失败，旧页保留。
-- `delete_failed`：新页已创建，但旧页删除失败。
+- `replaced`: The new page is created successfully and the old page is deleted successfully.
+- `create_failed`: The creation of the new page failed, and the old page is retained.
+- `delete_failed`: The new page has been created, but the deletion of the old page failed.
 
-## 使用建议
+## Usage suggestions
 
-1. 大幅改写前先 `xml_presentations.get` 保存当前 XML，并记录要替换页面的 `slide_id`。
-2. 生成只含 `slide_id` 的 `pages.json` 后先跑 `--dry-run` 或 `--validate-only`。
-3. 默认不要开 `--continue-on-error`，除非能接受部分页面已替换。
-4. 替换后再回读全文 XML 并截图检查，确认页序、视觉和文本没有破损。
+1. Before major rewriting, use `xml_presentations.get` to save the current XML and record the `slide_id` of the page to be replaced.
+2. Generate `pages.json` containing only `slide_id` and then run `--dry-run` or `--validate-only`.
+3. Do not enable `--continue-on-error` by default unless it is acceptable that some pages have been replaced.
+4. After replacement, read back the full-text XML and check the screenshot to confirm that the page order, visuals and text are not damaged.
