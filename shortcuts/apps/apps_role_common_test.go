@@ -13,6 +13,7 @@ import (
 	"github.com/larksuite/cli/errs"
 	"github.com/larksuite/cli/internal/cmdutil"
 	"github.com/larksuite/cli/internal/core"
+	"github.com/larksuite/cli/internal/errclass"
 	"github.com/larksuite/cli/internal/httpmock"
 	"github.com/larksuite/cli/shortcuts/common"
 	"github.com/spf13/cobra"
@@ -68,6 +69,33 @@ func assertRoleValidationParam(t *testing.T, err error, param string) *errs.Prob
 	}
 	if validation.Param != param {
 		t.Fatalf("param = %q, want %s", validation.Param, param)
+	}
+	return problem
+}
+
+func assertRoleValidationParams(t *testing.T, err error, params ...string) *errs.Problem {
+	t.Helper()
+	problem, ok := errs.ProblemOf(err)
+	if !ok {
+		t.Fatalf("err = %#v, want typed problem", err)
+	}
+	if problem.Category != errs.CategoryValidation || problem.Subtype != errs.SubtypeInvalidArgument {
+		t.Fatalf("problem = %+v, want validation/invalid_argument", problem)
+	}
+	var validation *errs.ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("err = %#v, want validation error", err)
+	}
+	if validation.Param != "" {
+		t.Fatalf("param = %q, want omitted for multi-parameter constraint", validation.Param)
+	}
+	if len(validation.Params) != len(params) {
+		t.Fatalf("params = %#v, want %v", validation.Params, params)
+	}
+	for index, want := range params {
+		if validation.Params[index].Name != want || validation.Params[index].Reason == "" {
+			t.Fatalf("params[%d] = %#v, want name=%q with a reason", index, validation.Params[index], want)
+		}
 	}
 	return problem
 }
@@ -228,7 +256,7 @@ func TestBuildRoleMemberGroupsAndBody(t *testing.T) {
 
 func TestBuildRoleMemberGroupsRejectsEmpty(t *testing.T) {
 	_, err := buildRoleMemberGroups(" , ", "", "")
-	assertRoleValidationParam(t, err, "--users")
+	assertRoleValidationParams(t, err, "--users", "--departments", "--chats")
 }
 
 func TestBuildRoleMemberGroupsRejectsInvalidMemberIDWithSourceParam(t *testing.T) {
@@ -274,7 +302,7 @@ func TestBuildRoleMemberGroupsRejectsMoreThanMax(t *testing.T) {
 		users[i] = "ou_test"
 	}
 	_, err := buildRoleMemberGroups(strings.Join(users, ","), "", "")
-	assertRoleValidationParam(t, err, "--users")
+	assertRoleValidationParams(t, err, "--users")
 }
 
 func TestBuildRoleMemberGroupsRejectsMoreThanMaxOnlyChats(t *testing.T) {
@@ -283,13 +311,20 @@ func TestBuildRoleMemberGroupsRejectsMoreThanMaxOnlyChats(t *testing.T) {
 		chats[i] = "oc_test"
 	}
 	_, err := buildRoleMemberGroups("", "", strings.Join(chats, ","))
-	problem := assertRoleValidationParam(t, err, "--chats")
+	problem := assertRoleValidationParams(t, err, "--chats")
 	if !strings.Contains(problem.Message, "role members cannot exceed 100") {
 		t.Fatalf("message = %q, want role members limit", problem.Message)
 	}
 	if !strings.Contains(problem.Hint, "does not split") || !strings.Contains(problem.Hint, "atomic request") {
 		t.Fatalf("hint = %q, want no automatic batching guidance", problem.Hint)
 	}
+}
+
+func TestBuildRoleMemberGroupsOverflowNamesEveryContributingFlag(t *testing.T) {
+	users := strings.TrimSuffix(strings.Repeat("ou_user,", 60), ",")
+	chats := strings.TrimSuffix(strings.Repeat("oc_chat,", 41), ",")
+	_, err := buildRoleMemberGroups(users, "", chats)
+	assertRoleValidationParams(t, err, "--users", "--chats")
 }
 
 func TestRoleMemberKindsAreCompleteAndStable(t *testing.T) {
@@ -321,5 +356,76 @@ func TestRoleNextPageToken(t *testing.T) {
 	}
 	if got := roleNextPageToken(40, 20, false); got != "" {
 		t.Fatalf("roleNextPageToken(!hasMore) = %q, want empty", got)
+	}
+}
+
+func TestWithRoleErrorHintUsesDocumentedRecoveryAndPreservesEnvelope(t *testing.T) {
+	tests := []struct {
+		name      string
+		code      int
+		operation roleErrorOperation
+		wantHint  string
+		forbid    string
+	}{
+		{name: "invalid parameters", code: roleErrInvalidParameters, operation: roleOperationList, wantHint: roleAppHint},
+		{name: "administrator required", code: roleErrAdminRequired, operation: roleOperationList, wantHint: "app administrator"},
+		{name: "administrator or developer required", code: roleErrManagerRequired, operation: roleOperationGet, wantHint: "administrator or app developer"},
+		{name: "invalid create role id", code: roleErrInvalidRoleID, operation: roleOperationCreate, wantHint: "omit --role-id"},
+		{name: "role missing", code: roleErrRoleNotFound, operation: roleOperationGet, wantHint: "+role-list"},
+		{name: "stale match role", code: roleErrRoleNotFound, operation: roleOperationMatchList, wantHint: "may no longer be valid", forbid: "--role-id"},
+		{name: "duplicate role id", code: roleErrRoleAlreadyExists, operation: roleOperationCreate, wantHint: "different --role-id"},
+		{name: "role limit", code: roleErrRoleLimitExceeded, operation: roleOperationCreate, wantHint: "delete an unused app role"},
+		{name: "invalid role name", code: roleErrInvalidRoleName, operation: roleOperationUpdate, wantHint: "adjust --name"},
+		{name: "invalid role description", code: roleErrInvalidRoleDescription, operation: roleOperationUpdate, wantHint: "adjust --description"},
+		{name: "unsupported member type", code: roleErrUnsupportedMemberType, operation: roleOperationMemberList, wantHint: "user, department, or chat"},
+		{name: "invalid member id", code: roleErrInvalidMemberID, operation: roleOperationMemberAdd, wantHint: "member IDs"},
+		{name: "invalid match target", code: roleErrInvalidMemberID, operation: roleOperationMatchList, wantHint: "--user-id", forbid: "--role-id"},
+		{name: "user quota", code: roleErrUserLimitExceeded, operation: roleOperationMemberAdd, wantHint: "reduce the users"},
+		{name: "department quota", code: roleErrDepartmentLimitExceeded, operation: roleOperationMemberAdd, wantHint: "reduce the departments"},
+		{name: "chat quota", code: roleErrChatLimitExceeded, operation: roleOperationMemberAdd, wantHint: "reduce the chats"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := errclass.BuildAPIError(map[string]any{
+				"code":   tt.code,
+				"msg":    "role request failed",
+				"log_id": "log-role-hint",
+			}, errclass.ClassifyContext{Identity: "user"})
+			err = withRoleErrorHint(err, tt.operation)
+			problem, ok := errs.ProblemOf(err)
+			if !ok {
+				t.Fatalf("err = %#v, want typed problem", err)
+			}
+			if problem.Code != tt.code || problem.LogID != "log-role-hint" || problem.Retryable {
+				t.Fatalf("problem envelope changed: %+v", problem)
+			}
+			if !strings.Contains(problem.Hint, tt.wantHint) {
+				t.Fatalf("hint = %q, want substring %q", problem.Hint, tt.wantHint)
+			}
+			if tt.forbid != "" && strings.Contains(problem.Hint, tt.forbid) {
+				t.Fatalf("hint = %q, must not contain %q", problem.Hint, tt.forbid)
+			}
+		})
+	}
+}
+
+func TestWithRoleErrorHintPreservesServerDetail(t *testing.T) {
+	err := errclass.BuildAPIError(map[string]any{
+		"code": roleErrInvalidRoleName,
+		"msg":  "invalid role name",
+		"error": map[string]any{
+			"details": []any{map[string]any{"value": "name exceeds the service limit"}},
+		},
+	}, errclass.ClassifyContext{Identity: "user"})
+	err = withRoleErrorHint(err, roleOperationCreate)
+	problem, ok := errs.ProblemOf(err)
+	if !ok {
+		t.Fatalf("err = %#v, want typed problem", err)
+	}
+	for _, want := range []string{"name exceeds the service limit", "adjust --name"} {
+		if !strings.Contains(problem.Hint, want) {
+			t.Fatalf("hint = %q, want %q", problem.Hint, want)
+		}
 	}
 }

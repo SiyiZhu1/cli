@@ -64,7 +64,7 @@ var AppsRoleMemberList = common.Shortcut{
 			data, err = rctx.CallAPITyped("GET", roleMemberListURL(rctx), nil, nil)
 		}
 		if err != nil {
-			return withAppsHint(err, roleMemberHint)
+			return withRoleErrorHint(err, roleOperationMemberList)
 		}
 		data, err = normalizeRoleMemberListData(data, memberType)
 		if err != nil {
@@ -121,7 +121,7 @@ var AppsRoleMemberAdd = common.Shortcut{
 		}
 		data, err := rctx.CallAPITyped("POST", roleMemberAddURL(rctx), nil, body)
 		if err != nil {
-			return withAppsHint(err, roleMemberHint)
+			return withRoleErrorHint(err, roleOperationMemberAdd)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleMemberGroupsPretty(w, data)
@@ -175,7 +175,7 @@ var AppsRoleMemberRemove = common.Shortcut{
 		}
 		data, err := rctx.CallAPITyped("POST", roleMemberRemoveURL(rctx), nil, body)
 		if err != nil {
-			return withAppsHint(err, roleMemberHint)
+			return withRoleErrorHint(err, roleOperationMemberRemove)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleMemberGroupsPretty(w, data)
@@ -222,9 +222,12 @@ var AppsRoleMatchList = common.Shortcut{
 		}
 		data, err := rctx.CallAPITyped("POST", roleMatchListURL(rctx), nil, body)
 		if err != nil {
-			return withAppsHint(err, roleMatchHint)
+			return withRoleErrorHint(err, roleOperationMatchList)
 		}
-		out := normalizeRoleMatchListData(data)
+		out, err := normalizeRoleMatchListData(data)
+		if err != nil {
+			return err
+		}
 		rctx.OutFormat(out, nil, func(w io.Writer) {
 			renderRoleMatchListPretty(w, common.GetSlice(out, "roles"))
 		})
@@ -277,7 +280,7 @@ func shouldRetryRoleMemberListWithoutFilter(err error, memberType string) bool {
 	if !ok {
 		return false
 	}
-	if problem.Code == 400004040 {
+	if problem.Code == roleErrUnsupportedMemberType || problem.Code == 400004040 {
 		return true
 	}
 	return problem.Code == 2 && strings.Contains(strings.ToLower(problem.Message), "member_type")
@@ -362,13 +365,21 @@ func buildRoleMemberAddBody(rctx *common.RuntimeContext) (map[string]interface{}
 func buildRoleMemberRemoveBody(rctx *common.RuntimeContext) (map[string]interface{}, roleMemberGroups, error) {
 	if rctx.Bool("all") {
 		if hasExplicitRoleMemberFlags(rctx) {
-			return nil, roleMemberGroups{}, appsValidationParamError("--all", "--all cannot be used with --users, --departments, or --chats").
+			return nil, roleMemberGroups{}, appsValidationError("--all cannot be used with --users, --departments, or --chats").
+				WithParams(roleMemberRemoveConflictParams(rctx)...).
 				WithHint("use --all by itself to clear every member, or pass explicit member IDs without --all")
 		}
 		return map[string]interface{}{"all": true}, roleMemberGroups{}, nil
 	}
 	if !hasExplicitRoleMemberFlags(rctx) {
-		return nil, roleMemberGroups{}, appsValidationParamError("--users", "specify members to remove with --users/--departments/--chats, or use --all to clear every member").
+		reason := "provide member IDs or use --all"
+		return nil, roleMemberGroups{}, appsValidationError("specify members to remove with --users/--departments/--chats, or use --all to clear every member").
+			WithParams(
+				appsInvalidParam("--users", reason),
+				appsInvalidParam("--departments", reason),
+				appsInvalidParam("--chats", reason),
+				appsInvalidParam("--all", reason),
+			).
 			WithHint("pass specific member IDs (e.g. --users ou_x), or use --all to remove all members")
 	}
 	groups, err := buildRoleMemberGroups(rctx.Str("users"), rctx.Str("departments"), rctx.Str("chats"))
@@ -376,6 +387,17 @@ func buildRoleMemberRemoveBody(rctx *common.RuntimeContext) (map[string]interfac
 		return nil, groups, err
 	}
 	return buildRoleMemberBody(groups), groups, nil
+}
+
+func roleMemberRemoveConflictParams(rctx *common.RuntimeContext) []errs.InvalidParam {
+	reason := "cannot be combined with --all"
+	params := []errs.InvalidParam{appsInvalidParam("--all", "cannot be combined with explicit member flags")}
+	for _, kind := range roleMemberKinds {
+		if strings.TrimSpace(rctx.Str(strings.TrimPrefix(kind.flagName, "--"))) != "" {
+			params = append(params, appsInvalidParam(kind.flagName, reason))
+		}
+	}
+	return params
 }
 
 func hasExplicitRoleMemberFlags(rctx *common.RuntimeContext) bool {
@@ -429,18 +451,24 @@ func roleMemberRows(data map[string]interface{}) []interface{} {
 	return rows
 }
 
-func normalizeRoleMatchListData(data map[string]interface{}) map[string]interface{} {
+func normalizeRoleMatchListData(data map[string]interface{}) (map[string]interface{}, error) {
+	rawRoles, exists := data["roles"]
+	roles, ok := rawRoles.([]interface{})
+	if !exists || !ok {
+		return nil, errs.NewInternalError(
+			errs.SubtypeInvalidResponse,
+			"role match response field roles must be an array",
+		).WithHint("retry the user-role lookup; do not treat a missing or malformed roles field as no matches")
+	}
+	if err := validateRoleCollection(roles, "role match response field roles"); err != nil {
+		return nil, err
+	}
 	out := map[string]interface{}{}
 	for k, v := range data {
 		out[k] = v
 	}
-	roles := common.GetSlice(data, "roles")
-	if roles == nil {
-		out["roles"] = []interface{}{}
-		return out
-	}
 	out["roles"] = roles
-	return out
+	return out, nil
 }
 
 func renderRoleMemberListPretty(w io.Writer, data map[string]interface{}) {

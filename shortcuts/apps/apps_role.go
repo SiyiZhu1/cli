@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -61,7 +62,7 @@ var AppsRoleList = common.Shortcut{
 		}
 		data, err := executeRoleList(rctx, params)
 		if err != nil {
-			return withAppsHint(err, roleAppHint)
+			return withRoleErrorHint(err, roleOperationList)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleListPretty(w, common.GetSlice(data, "items"))
@@ -98,7 +99,7 @@ var AppsRoleGet = common.Shortcut{
 	Execute: func(ctx context.Context, rctx *common.RuntimeContext) error {
 		data, err := rctx.CallAPITyped("GET", roleItemURL(rctx), nil, nil)
 		if err != nil {
-			return withAppsHint(err, roleItemHint)
+			return withRoleErrorHint(err, roleOperationGet)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleGetPretty(w, data)
@@ -155,7 +156,7 @@ var AppsRoleCreate = common.Shortcut{
 	Execute: func(ctx context.Context, rctx *common.RuntimeContext) error {
 		data, err := rctx.CallAPITyped("POST", roleListURL(rctx), nil, buildRoleCreateBody(rctx))
 		if err != nil {
-			return withAppsHint(err, roleCreateHint)
+			return withRoleErrorHint(err, roleOperationCreate)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleCreatePretty(w, data)
@@ -191,7 +192,12 @@ var AppsRoleUpdate = common.Shortcut{
 				WithHint("omit --name if only updating --description")
 		}
 		if !rctx.Changed("name") && !rctx.Changed("description") {
-			return appsValidationParamError("--name", "at least one of --name or --description is required").
+			reason := "provide at least one of --name or --description"
+			return appsValidationError("at least one of --name or --description is required").
+				WithParams(
+					appsInvalidParam("--name", reason),
+					appsInvalidParam("--description", reason),
+				).
 				WithHint("provide --name, --description, or both")
 		}
 		return nil
@@ -205,7 +211,7 @@ var AppsRoleUpdate = common.Shortcut{
 	Execute: func(ctx context.Context, rctx *common.RuntimeContext) error {
 		data, err := rctx.CallAPITyped("PATCH", roleItemURL(rctx), nil, buildRoleUpdateBody(rctx))
 		if err != nil {
-			return withAppsHint(err, roleItemHint)
+			return withRoleErrorHint(err, roleOperationUpdate)
 		}
 		rctx.OutFormat(data, nil, func(w io.Writer) {
 			renderRoleUpdatePretty(w, data)
@@ -243,7 +249,7 @@ var AppsRoleDelete = common.Shortcut{
 	Execute: func(ctx context.Context, rctx *common.RuntimeContext) error {
 		data, err := rctx.CallAPITyped("DELETE", roleItemURL(rctx), nil, nil)
 		if err != nil {
-			return withAppsHint(err, roleItemHint)
+			return withRoleErrorHint(err, roleOperationDelete)
 		}
 		deletedRoleID := roleID(rctx)
 		out, err := normalizeRoleDeleteData(data, deletedRoleID)
@@ -347,7 +353,7 @@ func executeRoleList(rctx *common.RuntimeContext, params map[string]interface{})
 		if firstPage == nil {
 			firstPage = data
 		}
-		items, hasMore, err := parseRoleListPage(data)
+		items, hasMore, _, err := parseRoleListPage(data)
 		if err != nil {
 			return nil, err
 		}
@@ -409,7 +415,7 @@ func normalizeFilteredRoleListData(data map[string]interface{}, matches []interf
 }
 
 func normalizeRoleListData(data map[string]interface{}, params map[string]interface{}) (map[string]interface{}, error) {
-	items, hasMore, err := parseRoleListPage(data)
+	items, hasMore, total, err := parseRoleListPage(data)
 	if err != nil {
 		return nil, err
 	}
@@ -424,49 +430,47 @@ func normalizeRoleListData(data map[string]interface{}, params map[string]interf
 	out["items"] = items
 	out["has_more"] = hasMore
 	out["page_token"] = roleNextPageToken(offset, limit, hasMore)
-	out["total"] = roleIntValue(data["total"])
+	out["total"] = total
 	return out, nil
 }
 
-func parseRoleListPage(data map[string]interface{}) ([]interface{}, bool, error) {
+func parseRoleListPage(data map[string]interface{}) ([]interface{}, bool, int, error) {
 	rawItems, hasItems := data["items"]
 	items, ok := rawItems.([]interface{})
 	if !hasItems || !ok {
-		return nil, false, errs.NewInternalError(
+		return nil, false, 0, errs.NewInternalError(
 			errs.SubtypeInvalidResponse,
 			"role list response field items must be an array",
 		).WithHint("retry the read; do not treat a missing or malformed role list as empty")
 	}
+	if err := validateRoleCollection(items, "role list response field items"); err != nil {
+		return nil, false, 0, err
+	}
 	rawHasMore, hasHasMore := data["has_more"]
 	hasMore, ok := rawHasMore.(bool)
 	if !hasHasMore || !ok {
-		return nil, false, errs.NewInternalError(
+		return nil, false, 0, errs.NewInternalError(
 			errs.SubtypeInvalidResponse,
 			"role list response field has_more must be a boolean",
 		).WithHint("retry the read; pagination is incomplete without a valid has_more value")
 	}
-	return items, hasMore, nil
+	total, ok := nonNegativeRoleInteger(data["total"])
+	if _, exists := data["total"]; !exists || !ok {
+		return nil, false, 0, errs.NewInternalError(
+			errs.SubtypeInvalidResponse,
+			"role list response field total must be a non-negative integer",
+		).WithHint("retry the read; do not infer a role count from a missing or malformed total value")
+	}
+	return items, hasMore, total, nil
 }
 
 func roleListPageProgress(items []interface{}, seenRoleIDs map[string]struct{}) (string, int, error) {
 	roleIDs := make([]string, 0, len(items))
 	newRoleCount := 0
 	for index, item := range items {
-		role, ok := item.(map[string]interface{})
-		if !ok {
-			return "", 0, errs.NewInternalError(
-				errs.SubtypeInvalidResponse,
-				"role list item %d must be an object",
-				index,
-			)
-		}
-		roleID := firstNonEmpty(common.GetString(role, "role_id"), common.GetString(role, "id"))
-		if roleID == "" {
-			return "", 0, errs.NewInternalError(
-				errs.SubtypeInvalidResponse,
-				"role list item %d is missing role_id",
-				index,
-			)
+		_, roleID, err := roleCollectionItem(item, "role list response field items", index)
+		if err != nil {
+			return "", 0, err
 		}
 		roleIDs = append(roleIDs, roleID)
 		if _, seen := seenRoleIDs[roleID]; !seen {
@@ -475,6 +479,40 @@ func roleListPageProgress(items []interface{}, seenRoleIDs map[string]struct{}) 
 		}
 	}
 	return strings.Join(roleIDs, "\x00"), newRoleCount, nil
+}
+
+func nonNegativeRoleInteger(value interface{}) (int, bool) {
+	maxInt := uint64(^uint(0) >> 1)
+	toInt := func(value int64) (int, bool) {
+		if value < 0 || uint64(value) > maxInt {
+			return 0, false
+		}
+		return int(value), true
+	}
+
+	switch value := value.(type) {
+	case int:
+		if value < 0 {
+			return 0, false
+		}
+		return value, true
+	case int64:
+		return toInt(value)
+	case float64:
+		maxIntExclusive := math.Ldexp(1, strconv.IntSize-1)
+		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || math.Trunc(value) != value || value >= maxIntExclusive {
+			return 0, false
+		}
+		return int(value), true
+	case json.Number:
+		parsed, err := value.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return toInt(parsed)
+	default:
+		return 0, false
+	}
 }
 
 func roleListProgressError(message string) error {

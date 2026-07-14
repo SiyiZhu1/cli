@@ -536,12 +536,12 @@ func TestAppsRoleUpdateEmptyNameValidationParam(t *testing.T) {
 	assertRoleValidationParam(t, AppsRoleUpdate.Validate(context.Background(), rctx), "--name")
 }
 
-func TestAppsRoleUpdateMissingNameAndDescriptionValidationParam(t *testing.T) {
+func TestAppsRoleUpdateMissingNameAndDescriptionValidationParams(t *testing.T) {
 	rctx, _, _ := newRoleRCtx(t, roleCRUDFlagDefs(), map[string]string{
 		"app-id":  "app_x",
 		"role-id": "role_1",
 	})
-	assertRoleValidationParam(t, AppsRoleUpdate.Validate(context.Background(), rctx), "--name")
+	assertRoleValidationParams(t, AppsRoleUpdate.Validate(context.Background(), rctx), "--name", "--description")
 }
 
 func TestAppsRoleCreateInvalidOptionalRoleIDParam(t *testing.T) {
@@ -626,7 +626,7 @@ func TestAppsRoleListExecutePagination(t *testing.T) {
 				},
 				"has_more":   true,
 				"page_token": "opaque_backend_token",
-				"total":      "9",
+				"total":      9,
 				"trace_id":   "kept",
 			},
 		},
@@ -680,6 +680,7 @@ func TestAppsRoleListNameFilterScansAllPagesAndPaginatesMatches(t *testing.T) {
 					map[string]interface{}{"role_id": "role_other", "name": "Other"},
 				},
 				"has_more": true,
+				"total":    3,
 				"trace_id": "kept",
 			},
 		},
@@ -701,6 +702,7 @@ func TestAppsRoleListNameFilterScansAllPagesAndPaginatesMatches(t *testing.T) {
 					map[string]interface{}{"role_id": "role_target_2", "name": "Target"},
 				},
 				"has_more": false,
+				"total":    3,
 			},
 		},
 	})
@@ -723,14 +725,28 @@ func TestAppsRoleListNameFilterScansAllPagesAndPaginatesMatches(t *testing.T) {
 }
 
 func TestAppsRoleListRejectsMalformedPageShape(t *testing.T) {
+	validRole := map[string]interface{}{"role_id": "role_1", "name": "Admin"}
 	tests := []struct {
 		name string
 		data map[string]interface{}
 	}{
-		{name: "missing items", data: map[string]interface{}{"has_more": false}},
-		{name: "items is not array", data: map[string]interface{}{"items": "role_1", "has_more": false}},
-		{name: "missing has more", data: map[string]interface{}{"items": []interface{}{}}},
-		{name: "has more is not boolean", data: map[string]interface{}{"items": []interface{}{}, "has_more": "false"}},
+		{name: "missing items", data: map[string]interface{}{"has_more": false, "total": 0}},
+		{name: "items is not array", data: map[string]interface{}{"items": "role_1", "has_more": false, "total": 1}},
+		{name: "item is not object", data: map[string]interface{}{"items": []interface{}{"role_1"}, "has_more": false, "total": 1}},
+		{name: "item missing role id", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"name": "Admin"}}, "has_more": false, "total": 1}},
+		{name: "legacy id does not replace role id", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"id": "role_1", "name": "Admin"}}, "has_more": false, "total": 1}},
+		{name: "role id is empty", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"role_id": " ", "name": "Admin"}}, "has_more": false, "total": 1}},
+		{name: "role id is not string", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"role_id": 1, "name": "Admin"}}, "has_more": false, "total": 1}},
+		{name: "item missing name", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"role_id": "role_1"}}, "has_more": false, "total": 1}},
+		{name: "name is empty", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"role_id": "role_1", "name": " "}}, "has_more": false, "total": 1}},
+		{name: "name is not string", data: map[string]interface{}{"items": []interface{}{map[string]interface{}{"role_id": "role_1", "name": 1}}, "has_more": false, "total": 1}},
+		{name: "missing has more", data: map[string]interface{}{"items": []interface{}{}, "total": 0}},
+		{name: "has more is not boolean", data: map[string]interface{}{"items": []interface{}{}, "has_more": "false", "total": 0}},
+		{name: "missing total", data: map[string]interface{}{"items": []interface{}{}, "has_more": false}},
+		{name: "total is string", data: map[string]interface{}{"items": []interface{}{validRole}, "has_more": false, "total": "1"}},
+		{name: "total is fractional", data: map[string]interface{}{"items": []interface{}{validRole}, "has_more": false, "total": 1.5}},
+		{name: "total is negative", data: map[string]interface{}{"items": []interface{}{}, "has_more": false, "total": -1}},
+		{name: "total exceeds int range", data: map[string]interface{}{"items": []interface{}{}, "has_more": false, "total": 9.223372036854776e18}},
 	}
 
 	for _, tt := range tests {
@@ -788,6 +804,7 @@ func TestAppsRoleListNameFilterRejectsInvalidPagination(t *testing.T) {
 					"data": map[string]interface{}{
 						"items":    []interface{}{map[string]interface{}{"role_id": "role_1", "name": "Target"}},
 						"has_more": true,
+						"total":    1,
 					},
 				},
 			})
@@ -800,6 +817,7 @@ func TestAppsRoleListNameFilterRejectsInvalidPagination(t *testing.T) {
 					"data": map[string]interface{}{
 						"items":    tt.secondPage,
 						"has_more": tt.secondHasMore,
+						"total":    len(tt.secondPage),
 					},
 				},
 			})
@@ -902,6 +920,9 @@ func TestAppsRoleAPIErrorGetsAppsHint(t *testing.T) {
 	problem, ok := errs.ProblemOf(err)
 	if !ok {
 		t.Fatalf("err = %#v, want typed problem", err)
+	}
+	if problem.Category != errs.CategoryAuthentication || problem.Subtype != errs.SubtypeTokenInvalid || problem.Code != 99991663 {
+		t.Fatalf("problem = %+v, want authentication/token_invalid code 99991663", problem)
 	}
 	if problem.Hint != roleAppHint {
 		t.Fatalf("hint = %q, want %q", problem.Hint, roleAppHint)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/larksuite/cli/errs"
+	"github.com/larksuite/cli/internal/errclass"
 	"github.com/larksuite/cli/internal/validate"
 	"github.com/larksuite/cli/shortcuts/common"
 )
@@ -23,6 +25,21 @@ const (
 	defaultRolePageSize  = 20
 	maxRolePageSize      = 100
 	maxRoleMembers       = 100
+
+	roleErrInvalidParameters       = 3340001
+	roleErrUserLimitExceeded       = 3344027
+	roleErrDepartmentLimitExceeded = 3344028
+	roleErrChatLimitExceeded       = 3344029
+	roleErrAdminRequired           = 3344030
+	roleErrManagerRequired         = 3344031
+	roleErrInvalidRoleID           = 3344034
+	roleErrRoleNotFound            = 3344035
+	roleErrRoleAlreadyExists       = 3344036
+	roleErrRoleLimitExceeded       = 3344037
+	roleErrInvalidRoleName         = 3344038
+	roleErrInvalidRoleDescription  = 3344039
+	roleErrUnsupportedMemberType   = 3344040
+	roleErrInvalidMemberID         = 3344041
 )
 
 var optionalRoleIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -35,6 +52,20 @@ const (
 	roleMatchHint  = "use --user-id with a user open_id; do not pass role_id or enumerate roles manually"
 
 	roleIDRequiredDesc = "role ID (required; [A-Za-z0-9_-]{1,64}; use role-list to find it)"
+)
+
+type roleErrorOperation uint8
+
+const (
+	roleOperationList roleErrorOperation = iota
+	roleOperationGet
+	roleOperationCreate
+	roleOperationUpdate
+	roleOperationDelete
+	roleOperationMemberList
+	roleOperationMemberAdd
+	roleOperationMemberRemove
+	roleOperationMatchList
 )
 
 type roleMemberGroups struct {
@@ -254,6 +285,141 @@ func roleDisplayValue(value string) string {
 	return strings.TrimSpace(value)
 }
 
+// withRoleErrorHint refines documented Spark role errors with command-specific
+// recovery while preserving the typed error, numeric code, log_id, and any
+// server-provided detail. Unknown codes retain the existing Apps fallback.
+func withRoleErrorHint(err error, operation roleErrorOperation) error {
+	if err == nil {
+		return nil
+	}
+	problem, ok := errs.ProblemOf(err)
+	if !ok {
+		return err
+	}
+	hint := roleErrorHint(problem.Code, operation)
+	if hint == "" {
+		return withAppsHint(err, roleFallbackHint(operation))
+	}
+
+	existing := strings.TrimSpace(problem.Hint)
+	canonicalAPIHint := strings.TrimSpace(errclass.APIHint(problem.Subtype))
+	switch {
+	case existing == "", existing == canonicalAPIHint, problem.Category == errs.CategoryAuthorization:
+		problem.Hint = hint
+	case !strings.Contains(existing, hint):
+		problem.Hint = existing + "; " + hint
+	}
+	return err
+}
+
+func roleFallbackHint(operation roleErrorOperation) string {
+	switch operation {
+	case roleOperationList:
+		return roleAppHint
+	case roleOperationCreate:
+		return roleCreateHint
+	case roleOperationMemberList, roleOperationMemberAdd, roleOperationMemberRemove:
+		return roleMemberHint
+	case roleOperationMatchList:
+		return roleMatchHint
+	default:
+		return roleItemHint
+	}
+}
+
+func roleErrorHint(code int, operation roleErrorOperation) string {
+	switch code {
+	case roleErrInvalidParameters:
+		return roleFallbackHint(operation)
+	case roleErrAdminRequired:
+		return "ask an app administrator to perform this operation or grant the calling user app-administrator access"
+	case roleErrManagerRequired:
+		return "ask an app administrator or app developer to perform this operation, or grant the calling user app-management access"
+	case roleErrInvalidRoleID:
+		if operation == roleOperationCreate {
+			return "omit --role-id to let the server generate one, or provide a role ID accepted by the role service"
+		}
+	case roleErrRoleNotFound:
+		if operation == roleOperationMatchList {
+			return "list the app's current roles and retry; role data used for this match may no longer be valid"
+		}
+		return roleItemHint
+	case roleErrRoleAlreadyExists:
+		if operation == roleOperationCreate {
+			return "choose a different --role-id or omit --role-id to let the server generate one"
+		}
+	case roleErrRoleLimitExceeded:
+		if operation == roleOperationCreate {
+			return "delete an unused app role before creating another role"
+		}
+	case roleErrInvalidRoleName:
+		if operation == roleOperationCreate || operation == roleOperationUpdate {
+			return "adjust --name to a non-empty value accepted by the role service"
+		}
+	case roleErrInvalidRoleDescription:
+		if operation == roleOperationCreate || operation == roleOperationUpdate {
+			return "adjust --description to a value accepted by the role service"
+		}
+	case roleErrUnsupportedMemberType:
+		if operation == roleOperationMemberList {
+			return "use --member-type user, department, or chat, or omit --member-type to list all member types"
+		}
+	case roleErrInvalidMemberID:
+		if operation == roleOperationMatchList {
+			return "resolve the target user to an open_id and retry with --user-id <open_id>"
+		}
+		if operation == roleOperationMemberAdd || operation == roleOperationMemberRemove {
+			return roleMemberHint
+		}
+	case roleErrUserLimitExceeded:
+		if operation == roleOperationMemberAdd {
+			return "reduce the users being added with --users, or remove unused user members before retrying"
+		}
+	case roleErrDepartmentLimitExceeded:
+		if operation == roleOperationMemberAdd {
+			return "reduce the departments being added with --departments, or remove unused department members before retrying"
+		}
+	case roleErrChatLimitExceeded:
+		if operation == roleOperationMemberAdd {
+			return "reduce the chats being added with --chats, or remove unused chat members before retrying"
+		}
+	}
+	return ""
+}
+
+func roleCollectionItem(item interface{}, collection string, index int) (map[string]interface{}, string, error) {
+	role, ok := item.(map[string]interface{})
+	if !ok {
+		return nil, "", invalidRoleCollectionResponse("%s item %d must be an object", collection, index)
+	}
+	rawRoleID, exists := role["role_id"]
+	roleID, stringOK := rawRoleID.(string)
+	roleID = strings.TrimSpace(roleID)
+	if !exists || !stringOK || roleID == "" {
+		return nil, "", invalidRoleCollectionResponse("%s item %d must contain a non-empty string role_id", collection, index)
+	}
+	rawName, exists := role["name"]
+	name, stringOK := rawName.(string)
+	if !exists || !stringOK || strings.TrimSpace(name) == "" {
+		return nil, "", invalidRoleCollectionResponse("%s item %d must contain a non-empty string name", collection, index)
+	}
+	return role, roleID, nil
+}
+
+func validateRoleCollection(items []interface{}, collection string) error {
+	for index, item := range items {
+		if _, _, err := roleCollectionItem(item, collection, index); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invalidRoleCollectionResponse(format string, args ...interface{}) error {
+	return errs.NewInternalError(errs.SubtypeInvalidResponse, format, args...).
+		WithHint("retry the read; do not treat missing or malformed role data as an empty or complete result")
+}
+
 func buildRoleMemberGroups(usersCSV, departmentsCSV, chatsCSV string) (roleMemberGroups, error) {
 	users, err := splitRoleMemberCSV(usersCSV, "--users")
 	if err != nil {
@@ -274,11 +440,18 @@ func buildRoleMemberGroups(usersCSV, departmentsCSV, chatsCSV string) (roleMembe
 	}
 	total := len(groups.Users) + len(groups.Departments) + len(groups.Chats)
 	if total == 0 {
-		return groups, appsValidationParamError("--users", "at least one of --users, --departments, or --chats is required").
+		reason := "provide at least one of --users, --departments, or --chats"
+		return groups, appsValidationError("at least one of --users, --departments, or --chats is required").
+			WithParams(
+				appsInvalidParam("--users", reason),
+				appsInvalidParam("--departments", reason),
+				appsInvalidParam("--chats", reason),
+			).
 			WithHint("resolve names to IDs first, then pass --users open_id, --departments open_department_id, or --chats open_chat_id")
 	}
 	if total > maxRoleMembers {
-		return groups, appsValidationParamError(firstRoleMemberParam(groups), "role members cannot exceed %d", maxRoleMembers).
+		return groups, appsValidationError("role members cannot exceed %d", maxRoleMembers).
+			WithParams(roleMemberLimitParams(groups)...).
 			WithHint("reduce the atomic request to at most 100 members; the CLI does not split member writes automatically")
 	}
 	return groups, nil
@@ -298,12 +471,17 @@ func buildRoleMemberBody(groups roleMemberGroups) map[string]interface{} {
 	return body
 }
 
-func firstRoleMemberParam(groups roleMemberGroups) string {
+func roleMemberLimitParams(groups roleMemberGroups) []errs.InvalidParam {
+	reason := "combined role member count exceeds 100"
+	params := make([]errs.InvalidParam, 0, len(roleMemberKinds))
 	if len(groups.Users) > 0 {
-		return "--users"
+		params = append(params, appsInvalidParam("--users", reason))
 	}
 	if len(groups.Departments) > 0 {
-		return "--departments"
+		params = append(params, appsInvalidParam("--departments", reason))
 	}
-	return "--chats"
+	if len(groups.Chats) > 0 {
+		params = append(params, appsInvalidParam("--chats", reason))
+	}
+	return params
 }

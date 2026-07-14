@@ -170,7 +170,7 @@ func TestAppsRoleMemberRemoveAllRejectsExplicitMembers(t *testing.T) {
 		"all":     "true",
 		"users":   "ou_a",
 	})
-	assertRoleValidationParam(t, AppsRoleMemberRemove.Validate(context.Background(), rctx), "--all")
+	assertRoleValidationParams(t, AppsRoleMemberRemove.Validate(context.Background(), rctx), "--all", "--users")
 }
 
 func TestAppsRoleMemberAddRejectsNoMembers(t *testing.T) {
@@ -178,7 +178,15 @@ func TestAppsRoleMemberAddRejectsNoMembers(t *testing.T) {
 		"app-id":  "app_x",
 		"role-id": "role_1",
 	})
-	assertRoleValidationParam(t, AppsRoleMemberAdd.Validate(context.Background(), rctx), "--users")
+	assertRoleValidationParams(t, AppsRoleMemberAdd.Validate(context.Background(), rctx), "--users", "--departments", "--chats")
+}
+
+func TestAppsRoleMemberRemoveRejectsNoMembersOrAll(t *testing.T) {
+	rctx, _, _ := newRoleRCtx(t, roleMemberFlagDefs(), map[string]string{
+		"app-id":  "app_x",
+		"role-id": "role_1",
+	})
+	assertRoleValidationParams(t, AppsRoleMemberRemove.Validate(context.Background(), rctx), "--users", "--departments", "--chats", "--all")
 }
 
 func TestAppsRoleMemberRequiredInputsUseTypedValidation(t *testing.T) {
@@ -240,7 +248,7 @@ func TestAppsRoleMemberRejectsOverflowOnlyChats(t *testing.T) {
 		"role-id": "role_1",
 		"chats":   strings.Join(chats, ","),
 	})
-	assertRoleValidationParam(t, AppsRoleMemberAdd.Validate(context.Background(), rctx), "--chats")
+	assertRoleValidationParams(t, AppsRoleMemberAdd.Validate(context.Background(), rctx), "--chats")
 }
 
 func TestAppsRoleMemberListExecuteGroups(t *testing.T) {
@@ -297,7 +305,7 @@ func TestAppsRoleMemberListChatFilterFallsBackToUnfilteredQuery(t *testing.T) {
 			}
 		},
 		Body: map[string]interface{}{
-			"code": 400004040,
+			"code": roleErrUnsupportedMemberType,
 			"msg":  "参数错误：不支持的 member_type",
 		},
 	})
@@ -339,6 +347,10 @@ func TestAppsRoleMemberListChatFilterFallsBackToUnfilteredQuery(t *testing.T) {
 }
 
 func TestShouldRetryRoleMemberListWithoutFilterIsNarrow(t *testing.T) {
+	documentedUnsupported := errs.NewAPIError(errs.SubtypeInvalidParameters, "unsupported member type").WithCode(roleErrUnsupportedMemberType)
+	if !shouldRetryRoleMemberListWithoutFilter(documentedUnsupported, "chat") {
+		t.Fatal("documented chat member_type incompatibility should use the unfiltered fallback")
+	}
 	currentUnsupported := errs.NewAPIError(errs.SubtypeUnknown, "parameter error").WithCode(400004040)
 	if !shouldRetryRoleMemberListWithoutFilter(currentUnsupported, "chat") {
 		t.Fatal("current chat member_type incompatibility should use the unfiltered fallback")
@@ -705,6 +717,9 @@ func TestAppsRoleMatchListAPIErrorGetsAppsHint(t *testing.T) {
 	if !ok {
 		t.Fatalf("err = %#v, want typed problem", err)
 	}
+	if problem.Category != errs.CategoryAuthentication || problem.Subtype != errs.SubtypeTokenInvalid || problem.Code != 99991663 {
+		t.Fatalf("problem = %+v, want authentication/token_invalid code 99991663", problem)
+	}
 	if problem.Hint != roleMatchHint {
 		t.Fatalf("hint = %q, want %q", problem.Hint, roleMatchHint)
 	}
@@ -798,7 +813,7 @@ func TestAppsRoleMatchListJSONPreservesMemberCount(t *testing.T) {
 	}
 }
 
-func TestAppsRoleMatchListNormalizesMissingRolesToEmptyArray(t *testing.T) {
+func TestAppsRoleMatchListPreservesExplicitEmptyRoles(t *testing.T) {
 	rctx, stdoutBuf, reg := newRoleRCtx(t, roleMemberFlagDefs(), map[string]string{
 		"app-id":  "app_x",
 		"user-id": "ou_user",
@@ -809,7 +824,7 @@ func TestAppsRoleMatchListNormalizesMissingRolesToEmptyArray(t *testing.T) {
 		Body: map[string]interface{}{
 			"code": 0,
 			"msg":  "",
-			"data": map[string]interface{}{"trace_id": "kept"},
+			"data": map[string]interface{}{"roles": []interface{}{}, "trace_id": "kept"},
 		},
 	})
 
@@ -823,6 +838,48 @@ func TestAppsRoleMatchListNormalizesMissingRolesToEmptyArray(t *testing.T) {
 	}
 	if env.Data["trace_id"] != "kept" {
 		t.Fatalf("top-level backend fields should be preserved: %#v", env.Data)
+	}
+}
+
+func TestAppsRoleMatchListRejectsMalformedRoles(t *testing.T) {
+	tests := []struct {
+		name string
+		data map[string]interface{}
+	}{
+		{name: "missing roles", data: map[string]interface{}{}},
+		{name: "roles is not array", data: map[string]interface{}{"roles": "role_1"}},
+		{name: "role is not object", data: map[string]interface{}{"roles": []interface{}{"role_1"}}},
+		{name: "role missing role id", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"name": "Admin"}}}},
+		{name: "legacy id does not replace role id", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"id": "role_1", "name": "Admin"}}}},
+		{name: "role id is empty", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"role_id": " ", "name": "Admin"}}}},
+		{name: "role id is not string", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"role_id": 1, "name": "Admin"}}}},
+		{name: "role missing name", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"role_id": "role_1"}}}},
+		{name: "name is empty", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"role_id": "role_1", "name": " "}}}},
+		{name: "name is not string", data: map[string]interface{}{"roles": []interface{}{map[string]interface{}{"role_id": "role_1", "name": 1}}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rctx, _, reg := newRoleRCtx(t, roleMemberFlagDefs(), map[string]string{
+				"app-id":  "app_x",
+				"user-id": "ou_user",
+			})
+			reg.Register(&httpmock.Stub{
+				Method: "POST",
+				URL:    "/open-apis/spark/v1/apps/app_x/user_role_list",
+				Body: map[string]interface{}{
+					"code": 0,
+					"msg":  "",
+					"data": tt.data,
+				},
+			})
+
+			err := AppsRoleMatchList.Execute(context.Background(), rctx)
+			problem, ok := errs.ProblemOf(err)
+			if !ok || problem.Category != errs.CategoryInternal || problem.Subtype != errs.SubtypeInvalidResponse {
+				t.Fatalf("Execute() = %#v, want internal/invalid_response", err)
+			}
+		})
 	}
 }
 

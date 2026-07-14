@@ -208,6 +208,7 @@ func TestAppsRoleManagementValidation(t *testing.T) {
 		name        string
 		args        []string
 		wantParam   string
+		wantParams  []string
 		wantMessage string
 	}{
 		{
@@ -243,26 +244,32 @@ func TestAppsRoleManagementValidation(t *testing.T) {
 		{
 			name:        "RejectsUpdateWithoutPatchFields",
 			args:        []string{"apps", "+role-update", "--app-id", "app_role_e2e", "--role-id", "role_analyst", "--dry-run"},
-			wantParam:   "--name",
+			wantParams:  []string{"--name", "--description"},
 			wantMessage: "--name or --description is required",
 		},
 		{
 			name:        "RejectsMemberAddWithoutMembers",
 			args:        []string{"apps", "+role-member-add", "--app-id", "app_role_e2e", "--role-id", "role_analyst", "--dry-run"},
-			wantParam:   "--users",
+			wantParams:  []string{"--users", "--departments", "--chats"},
 			wantMessage: "at least one of --users, --departments, or --chats is required",
 		},
 		{
 			name:        "RejectsMoreThan100MembersBeforeDryRun",
 			args:        []string{"apps", "+role-member-add", "--app-id", "app_role_e2e", "--role-id", "role_analyst", "--users", strings.TrimSuffix(strings.Repeat("ou_a,", 101), ","), "--dry-run"},
-			wantParam:   "--users",
+			wantParams:  []string{"--users"},
 			wantMessage: "role members cannot exceed 100",
 		},
 		{
 			name:        "RejectsRemoveAllWithExplicitMembers",
 			args:        []string{"apps", "+role-member-remove", "--app-id", "app_role_e2e", "--role-id", "role_analyst", "--all", "--users", "ou_a", "--yes", "--dry-run"},
-			wantParam:   "--all",
+			wantParams:  []string{"--all", "--users"},
 			wantMessage: "--all",
+		},
+		{
+			name:        "RejectsRemoveWithoutMembersOrAll",
+			args:        []string{"apps", "+role-member-remove", "--app-id", "app_role_e2e", "--role-id", "role_analyst", "--yes", "--dry-run"},
+			wantParams:  []string{"--users", "--departments", "--chats", "--all"},
+			wantMessage: "specify members to remove",
 		},
 		{
 			name:        "RejectsBlankUserIDForMatchList",
@@ -298,7 +305,16 @@ func TestAppsRoleManagementValidation(t *testing.T) {
 			envelope := validationEnvelope(result)
 			assert.Equal(t, "validation", gjson.Get(envelope, "error.type").String(), "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
 			assert.Equal(t, "invalid_argument", gjson.Get(envelope, "error.subtype").String(), "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
-			assert.Equal(t, tc.wantParam, gjson.Get(envelope, "error.param").String(), "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
+			if len(tc.wantParams) > 0 {
+				assert.False(t, gjson.Get(envelope, "error.param").Exists(), "scalar param must be omitted: %s", envelope)
+				gotParams := make([]string, 0, len(tc.wantParams))
+				for _, param := range gjson.Get(envelope, "error.params.#.name").Array() {
+					gotParams = append(gotParams, param.String())
+				}
+				assert.Equal(t, tc.wantParams, gotParams, "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
+			} else {
+				assert.Equal(t, tc.wantParam, gjson.Get(envelope, "error.param").String(), "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
+			}
 			assert.Contains(t, envelope, tc.wantMessage, "stdout:\n%s\nstderr:\n%s", result.Stdout, result.Stderr)
 		})
 	}

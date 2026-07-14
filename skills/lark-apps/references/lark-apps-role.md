@@ -61,7 +61,7 @@
 正确流程（以角色列表为例）：
 
 ```bash
-lark-cli apps +role-list --app-id cli_xxx --as user --format json
+lark-cli apps +role-list --app-id cli_... --as user --format json
 ```
 
 预期是本地错误：`type=validation`、`subtype=invalid_argument`、`param=--app-id`，hint 引导改用 `lark-cli apps +list` 返回的 `app_...`；该命令不得向 `/apps/cli_xxx/roles` 发请求。转述后立即停止。
