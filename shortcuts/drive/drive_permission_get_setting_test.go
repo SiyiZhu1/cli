@@ -60,6 +60,12 @@ func TestDrivePermissionGetSettingSpecResolvesTargets(t *testing.T) {
 			wantType: "docx",
 		},
 		{
+			name:     "legacy doc URL",
+			token:    "https://example.feishu.cn/doc/docTok",
+			wantTok:  "docTok",
+			wantType: "doc",
+		},
+		{
 			name:     "file URL",
 			token:    "https://example.feishu.cn/file/boxTok",
 			wantTok:  "boxTok",

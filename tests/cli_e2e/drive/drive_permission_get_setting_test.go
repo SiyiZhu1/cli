@@ -57,6 +57,16 @@ func TestDrive_PermissionGetSettingDryRun(t *testing.T) {
 			wantURL:  "/open-apis/drive/v2/permissions/doxE2E001/public",
 			wantType: "docx",
 		},
+		{
+			name: "legacy doc URL",
+			args: []string{
+				"drive", "+permission-get-setting",
+				"--token", "https://example.feishu.cn/doc/docE2E001",
+				"--dry-run",
+			},
+			wantURL:  "/open-apis/drive/v2/permissions/docE2E001/public",
+			wantType: "doc",
+		},
 	}
 
 	for _, temp := range tests {
