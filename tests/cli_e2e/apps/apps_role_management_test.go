@@ -194,9 +194,11 @@ func TestAppsRoleManagementDryRun_RequestShapes(t *testing.T) {
 			})
 			require.NoError(t, err)
 			result.AssertExitCode(t, 0)
-			assert.Equal(t, tc.wantMethod, gjson.Get(result.Stdout, "api.0.method").String(), "stdout:\n%s", result.Stdout)
-			assert.Equal(t, tc.wantURL, gjson.Get(result.Stdout, "api.0.url").String(), "stdout:\n%s", result.Stdout)
-			tc.assertShape(t, result.Stdout)
+			dryRunData := gjson.Get(result.Stdout, "data").Raw
+			require.NotEmpty(t, dryRunData, "dry-run output must expose request data under data; stdout:\n%s", result.Stdout)
+			assert.Equal(t, tc.wantMethod, gjson.Get(dryRunData, "api.0.method").String(), "stdout:\n%s", result.Stdout)
+			assert.Equal(t, tc.wantURL, gjson.Get(dryRunData, "api.0.url").String(), "stdout:\n%s", result.Stdout)
+			tc.assertShape(t, dryRunData)
 		})
 	}
 }
